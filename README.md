@@ -26,7 +26,8 @@ The disc holds three programs, and so does the port. Start `SplinterCellPT.exe`;
 - **Display**: monitor, windowed or borderless or fullscreen, resolution, render resolution, V-Sync, HDR, colour blind modes.
 - **Widescreen**: Automatic, On or Off. The original is 4:3 only. In play the view shows more to the sides, with the HUD in proportion. Menus and films stay 4:3.
 - **Renderer**: DirectX 12, DirectX 11 or Vulkan.
-- **Mouse** sensitivity and inversion, and **skipping the logo**.
+- **Mouse** sensitivity and inversion.
+- **Skip intro videos**, on by default: leaves out the Ubisoft logo and the intro film of the title screen, both after START and when it is left alone, and the film before Versus. The story's films still play, and **Introduction** in the campaign menu shows the intro.
 
 ### Keyboard and mouse
 

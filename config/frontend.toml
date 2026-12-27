@@ -329,8 +329,29 @@ XPP_MemoryUnitType          = 0x390018
 # convention: a register (eax ebx ecx edx esi edi ebp) or "stack" for the next stack slot, which the callee pops
 [abi]
 
-# the logo movie's loop, on_true: where it closes the movie (src/frontend/hooks.cpp, Skip Intro Video)
+# the logo movie's loop, on_true: where it closes the movie (src/frontend/hooks.cpp, Skip Intro Videos)
 [[hook]]
 at = 0x1E7E0
 call = "ScptSkipLogo"
 on_true = 0x1E824
+
+# the menus' video player: a film is opened, its name in ebx
+[[hook]]
+at = 0x1570A
+call = "ScptFilmOpened"
+
+# the player's tick with a film open, on_true: where a film at its end is stopped
+[[hook]]
+at = 0x15601
+call = "ScptSkipFilm"
+on_true = 0x15623
+
+# UCanvas::execDrawTileSplash, on entry: the title page draws its picture
+[[hook]]
+at = 0xA1240
+call = "ScptTitlePicture"
+
+# UVideoPlayer::execGetStatus, on entry
+[[hook]]
+at = 0x183260
+call = "ScptFilmStatus"

@@ -86,7 +86,7 @@ static void GameRows() {
         mouse::invert_y = !mouse::invert_y;
         app::Save();
     }
-    if (app::panel::OptionRow("SKIP INTRO VIDEO", port::skip_intro ? "ON" : "OFF")) {
+    if (app::panel::OptionRow("SKIP INTRO VIDEOS", port::skip_intro ? "ON" : "OFF")) {
         port::skip_intro = !port::skip_intro;
         app::Save();
     }

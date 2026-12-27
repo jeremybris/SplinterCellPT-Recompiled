@@ -11,7 +11,7 @@ void LogLook(const char* what, uint32_t object, uint32_t bytes);
 // the game's normal view. Game thread, before the player's tick, which then puts the view inside its limits.
 void Look(int32_t& pitch, int32_t& yaw, float view, float plain);
 
-extern bool skip_intro;  // leave out the logo movie before the title screen
+extern bool skip_intro;  // leave out the logo and the intro films of the title screen and of Versus
 
 // The game knows only 4:3. A program that widens its camera says so for each view it draws; from then on for a moment
 // the frame is shown 16:9 with the 2D pictures kept in shape. Menus, briefings and movies have no such view: 4:3.
