@@ -19,6 +19,7 @@ The disc holds three programs, and so does the port. Start `SplinterCellPT.exe`;
 
 - The game's disc image (`.iso`), or its extracted files, goes in the `assets` folder beside the exe.
 - Run `SplinterCellPT.exe`. **F10** opens Recomp Settings anywhere.
+- Recomp Settings is in the game's own menus too: in the campaign, pause, then **Options**, **Video**, **Recomp Settings**; in Versus, **Y** on the **Options** page. The controller works it: d-pad to choose and change, X to apply a new display, B to go back.
 - Saves are in `hdd`, settings in `settings.toml` and logs in `logs`, all beside the exe.
 
 ### Settings

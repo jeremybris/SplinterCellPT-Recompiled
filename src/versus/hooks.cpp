@@ -1,7 +1,9 @@
 // Hooks for Online.xbe, Versus. A strong definition replaces the recompiled function at that address.
 #include <cstdlib>
+#include <cstring>
 
 #include "app/app.h"
+#include "app/panel.h"
 #include "common/mouse.h"
 #include "common/port.h"
 #include "core/log.h"
@@ -70,4 +72,46 @@ void ScptTile(X86Context& ctx, uint8_t*) {
     if (x1 <= 1 && x2 >= 639) return;
     x1 = 320 + (x1 - 320) / port::kWiden;
     x2 = 320 + (x2 - 320) / port::kWiden;
+}
+
+// ---- Recomp Settings in the Options menu ---------------------------------------------------------------------------
+// The rows of the Options pages, the profile's and the one within a match, are made by the game's scripts. What every
+// page has besides is the line of buttons at the bottom, with a Y neither of the two uses: here it is Recomp Settings.
+static bool OptionsPage(uint32_t page) {
+    constexpr uint32_t kNames = 0x3846AC;  // the engine's names: pointers to entries with the text at +C
+    const uint32_t type = kernel::G<uint32_t>(page + 0x24);
+    const uint32_t entry = type ? kernel::G<uint32_t>(kernel::G<uint32_t>(kNames) + kernel::G<uint32_t>(type + 0x20) * 4) : 0;
+    if (!entry) return false;
+    auto is = [&](const char* name) {
+        for (uint32_t i = 0;; i++) {
+            if (kernel::G<uint16_t>(entry + 12 + i * 2) != uint8_t(name[i])) return false;
+            if (!name[i]) return true;
+        }
+    };
+    return is("New_Profile_M") || is("All_Settings");
+}
+
+// a page of the menus is drawn, on entry: ecx is the page. Its text for Y is given by the engine's own assignment.
+void ScptMenuPage(X86Context& ctx, uint8_t*) {
+    constexpr uint32_t kButtonY = 0x1C4, kShown = 0x1DC, kY = 8, kAssign = 0x11260;
+    const uint32_t page = ctx.ecx;
+    if ((kernel::G<uint32_t>(page + kShown) & kY) || !OptionsPage(page)) return;
+    static const char kText[] = "Recomp Settings";
+    const X86Context before = ctx;
+    ctx.esp -= sizeof kText * 2;
+    for (uint32_t i = 0; i < sizeof kText; i++) kernel::G<uint16_t>(ctx.esp + i * 2) = uint8_t(kText[i]);
+    ctx.ecx = page + kButtonY;
+    kernel::CallGuest(ctx, kAssign, {ctx.esp});
+    ctx = before;
+    kernel::G<uint32_t>(page + kShown) |= kY;
+}
+
+// a page, esi, has a key, [edi], before its rows do: [ebx] is what happened to it, ecx the page's flags with the button
+// that lights up, not yet stored. True, handled, for Y on the pages above.
+bool ScptMenuKey(X86Context& ctx, uint8_t*) {
+    constexpr uint8_t kY = 0xCB, kReleased = 3;
+    if (kernel::G<uint8_t>(ctx.edi) != kY || !OptionsPage(ctx.esi)) return false;
+    kernel::G<uint32_t>(ctx.esi + 0x1DC) = ctx.ecx;
+    if (kernel::G<uint8_t>(ctx.ebx) == kReleased) app::panel::Open();
+    return true;
 }

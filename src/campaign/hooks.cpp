@@ -2,8 +2,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 
 #include "app/app.h"
+#include "app/panel.h"
 #include "common/mouse.h"
 #include "common/port.h"
 #include "core/log.h"
@@ -90,6 +92,87 @@ void ScptTile(X86Context& ctx, uint8_t*) {
     if (width < 640 || (x1 <= 1 && x2 >= width - 1)) return;
     x1 = width / 2 + (x1 - width / 2) / port::kWiden;
     x2 = width / 2 + (x2 - width / 2) / port::kWiden;
+}
+
+// ---- Recomp Settings in the Options menu ---------------------------------------------------------------------------
+// The pause menu's Options page has the tabs SOUND and VIDEO. A fourth row of a tab's kind already exists: the button of
+// an effects volume the game never shows, last but four in the sound box. It trades places with a label the video box
+// never shows either, so no list grows, and becomes the video box's last row. Texts are changed inside buffers the page
+// owns itself. The page is kept, and each time it opens its script lists the controls as they were: they trade again.
+namespace menu {
+constexpr uint32_t kNames = 0x4D4F54;  // the engine's names: pointers to entries with the text at +C
+constexpr uint32_t kName = 0x20, kClass = 0x24, kOwner = 0x30, kFlags = 0x68, kHint = 0x70, kPlace = 0x80;
+constexpr uint32_t kCaption = 0x3C4, kFont = 0x3D4, kNavigate = 0x3F8, kControls = 0x400;
+constexpr uint32_t kSoundBox = 0x49C, kVideoBox = 0x4A0, kSoundSlider = 0x4AC, kButton = 0x4BC, kLabel = 0x4E4, kPosition = 0x4F4;
+constexpr uint32_t kVisible = 8;
+
+uint32_t& Field(uint32_t object, uint32_t at) { return kernel::G<uint32_t>(object + at); }
+
+bool Named(uint32_t object, const char* name) {
+    if (!object) return false;
+    const uint32_t entry = Field(Field(kNames, 0), Field(object, kName) * 4);
+    return entry && !std::strcmp(&kernel::G<char>(entry + 12), name);
+}
+
+// where a box lists that control, 0 if it does not
+uint32_t Slot(uint32_t box, uint32_t control) {
+    const uint32_t list = Field(box, kControls), count = Field(box, kControls + 4);
+    for (uint32_t i = 0; i < count; i++)
+        if (Field(list, i * 4) == control) return list + i * 4;
+    return 0;
+}
+
+// gives a string the buffer of a longer one that is not shown, and that text
+bool SetText(uint32_t object, uint32_t string, uint32_t spare, const char* text) {
+    const uint32_t size = uint32_t(std::strlen(text)) + 1;
+    if (Field(spare, 8) < size || !Field(spare, 0)) return false;
+    for (uint32_t i = 0; i < 12; i += 4) std::swap(Field(object, string + i), Field(spare, i));
+    for (uint32_t i = 0; i < size; i++) kernel::G<uint16_t>(Field(object, string) + i * 2) = uint8_t(text[i]);
+    Field(object, string + 4) = size;
+    return true;
+}
+
+bool IsRow(uint32_t control) { return Named(control, "btnSFX") && Named(Field(control, kOwner), "boxVideo"); }
+}  // namespace menu
+
+// a page of the menus is drawn, on entry: ecx is the page
+void ScptMenuPage(X86Context& ctx, uint8_t*) {
+    using namespace menu;
+    const uint32_t page = ctx.ecx;
+    if (!Named(Field(page, kClass), "MenuOptions")) return;
+    const uint32_t button = Field(page, kButton), label = Field(page, kLabel), position = Field(page, kPosition);
+    const uint32_t sound = Field(page, kSoundBox), video = Field(page, kVideoBox), slider = Field(page, kSoundSlider);
+    if (!Named(button, "btnSFX") || !Named(sound, "boxSound")) return;
+    if (!Named(video, "boxVideo") || !Named(label, "theTextScreenBrightness_xbox") || !Named(position, "btnPosition_xbox") ||
+        !Named(slider, "theSliderSFX")) return;
+    const uint32_t from = Slot(sound, button), to = Slot(video, label);
+    if (!from || !to) return;  // done
+    uint8_t& localized = kernel::G<uint8_t>(button + 0x104);  // the caption is the key of a text in the game's language files
+    if ((localized & 1) && (!SetText(button, kCaption, button + kHint, "RECOMP SETTINGS") || !SetText(button, kFont, slider + kHint, "GUITitleFont"))) return;
+    localized &= ~1;
+
+    // last in the box, since the list is also the way from row to row
+    const uint32_t last = Field(video, kControls) + (Field(video, kControls + 4) - 1) * 4;
+    for (uint32_t at = to; at < last; at += 4) Field(at, 0) = Field(at, 4);
+    Field(last, 0) = button;
+    Field(from, 0) = label;
+    Field(button, kOwner) = video;
+    Field(label, kOwner) = sound;
+
+    for (uint32_t i = 0; i < 16; i += 4) Field(button, kPlace + i) = Field(position, kPlace + i);  // top, left, width, height
+    kernel::G<float>(button + kPlace) += 30;                                                      // the rows' distance
+    Field(button, kNavigate) = Field(button, kNavigate + 4) = 0;  // left and right no longer turn the volume
+    Field(button, kFlags) |= kVisible;
+    LOGI("campaign: Recomp Settings added to the Options menu");
+}
+
+// a control of the menus, esi, has a key for its script: [edi] is the key, [ebx] what happened to it. A on the row above
+// is handled here, true, since its page would take it for a volume.
+bool ScptMenuKey(X86Context& ctx, uint8_t*) {
+    constexpr uint8_t kA = 0xCA, kReleased = 3;
+    if (kernel::G<uint8_t>(ctx.edi) != kA || !menu::IsRow(ctx.esi)) return false;
+    if (kernel::G<uint8_t>(ctx.ebx) == kReleased) app::panel::Open();
+    return true;
 }
 
 // ---- Testing -------------------------------------------------------------------------------------------------------

@@ -333,3 +333,14 @@ call = "ScptProjection"
 [[hook]]
 at = 0x123860
 call = "ScptTile"
+
+# Recomp Settings on the Options pages (src/versus/hooks.cpp): a menu page is drawn, on entry
+[[hook]]
+at = 0x14A4B0
+call = "ScptMenuPage"
+
+# a page has a key, before its rows do: Y on those pages is handled here
+[[hook]]
+at = 0x14A8F2
+call = "ScptMenuKey"
+on_true = 0x14AA0E

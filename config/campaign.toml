@@ -352,3 +352,14 @@ call = "ScptSliceProjection"
 [[hook]]
 at = 0xE0F60
 call = "ScptTile"
+
+# Recomp Settings in the Options menu (src/campaign/hooks.cpp): a menu page is drawn, on entry
+[[hook]]
+at = 0x1F6420
+call = "ScptMenuPage"
+
+# a control has a key for its script: A on the row added there is handled here
+[[hook]]
+at = 0x1F5F9E
+call = "ScptMenuKey"
+on_true = 0x1F5F93
