@@ -104,6 +104,7 @@ constexpr uint32_t kNames = 0x4D4F54;  // the engine's names: pointers to entrie
 constexpr uint32_t kName = 0x20, kClass = 0x24, kOwner = 0x30, kFlags = 0x68, kHint = 0x70, kPlace = 0x80;
 constexpr uint32_t kCaption = 0x3C4, kFont = 0x3D4, kNavigate = 0x3F8, kControls = 0x400;
 constexpr uint32_t kSoundBox = 0x49C, kVideoBox = 0x4A0, kSoundSlider = 0x4AC, kButton = 0x4BC, kLabel = 0x4E4, kPosition = 0x4F4;
+constexpr uint32_t kPrompts = 0x3E8, kMessage = 0x44C, kLocalized = 0x104, kPromptText = 0x3C4;
 constexpr uint32_t kVisible = 8;
 
 uint32_t& Field(uint32_t object, uint32_t at) { return kernel::G<uint32_t>(object + at); }
@@ -115,6 +116,13 @@ bool Named(uint32_t object, const char* name) {
 }
 
 // where a box lists that control, 0 if it does not
+// the pages with Quit Game: the campaign's first menu and the pause menu, unless a question is open over them
+bool QuitPage(uint32_t page) {
+    if (!page) return false;
+    const uint32_t type = Field(page, kClass);
+    return (Named(type, "MenuMainMenu") || Named(type, "DemoMenuInGamePause")) && !Field(page, kMessage);
+}
+
 uint32_t Slot(uint32_t box, uint32_t control) {
     const uint32_t list = Field(box, kControls), count = Field(box, kControls + 4);
     for (uint32_t i = 0; i < count; i++)
@@ -169,7 +177,11 @@ void ScptMenuPage(X86Context& ctx, uint8_t*) {
 // a control of the menus, esi, has a key for its script: [edi] is the key, [ebx] what happened to it. A on the row above
 // is handled here, true, since its page would take it for a volume.
 bool ScptMenuKey(X86Context& ctx, uint8_t*) {
-    constexpr uint8_t kA = 0xCA, kReleased = 3;
+    constexpr uint8_t kA = 0xCA, kY = 0xC8, kReleased = 3;
+    if (kernel::G<uint8_t>(ctx.edi) == kY && menu::QuitPage(menu::Field(ctx.esi, menu::kOwner))) {
+        if (kernel::G<uint8_t>(ctx.ebx) == kReleased) port::QuitPressed();
+        return true;
+    }
     if (kernel::G<uint8_t>(ctx.edi) != kA || !menu::IsRow(ctx.esi)) return false;
     if (kernel::G<uint8_t>(ctx.ebx) == kReleased) app::panel::Open();
     return true;
@@ -208,4 +220,41 @@ void ScptCommandLine(X86Context& ctx, uint8_t*) {
 #else
     unsetenv("SCPT_LEVEL");
 #endif
+}
+
+// ---- Quit Game in the menus ----------------------------------------------------------------------------------------
+// All pages share the four button prompts at the bottom. The first menu and the pause menu do not use the Y: it is
+// Quit Game while they are drawn, and what it was before right after. The text stands in the prompt's Hint, never shown.
+static uint32_t g_prompt = 0;  // the prompt while it is changed
+static uint32_t g_was[4];      // its place
+static uint32_t g_was_flags;
+static uint8_t g_was_localized;
+
+// a page, esi, is about to draw what is on it
+void ScptMenuPrompt(X86Context& ctx, uint8_t*) {
+    using namespace menu;
+    g_prompt = 0;
+    if (!QuitPage(ctx.esi) || Field(ctx.esi, kPrompts + 4) < 4) return;
+    const uint32_t prompt = Field(Field(ctx.esi, kPrompts), 3 * 4);
+    if (!Named(prompt, "GUI_BTN_Square_XBox") || (Field(prompt, kFlags) & kVisible)) return;
+    if (!SetText(prompt, kPromptText, prompt + kHint, port::QuitText())) return;
+    g_prompt = prompt;
+    for (uint32_t i = 0; i < 4; i++) g_was[i] = Field(prompt, kPlace + i * 4);
+    g_was_flags = Field(prompt, kFlags);
+    g_was_localized = kernel::G<uint8_t>(prompt + kLocalized);
+    kernel::G<float>(prompt + kPlace + 4) = 286;  // left and width, between the B and the A
+    kernel::G<float>(prompt + kPlace + 8) = 160;
+    kernel::G<uint8_t>(prompt + kLocalized) &= ~1;
+    Field(prompt, kFlags) |= kVisible;
+}
+
+// it has been drawn
+void ScptMenuPromptDone(X86Context&, uint8_t*) {
+    using namespace menu;
+    if (!g_prompt) return;
+    for (uint32_t i = 0; i < 12; i += 4) std::swap(Field(g_prompt, kPromptText + i), Field(g_prompt, kHint + i));
+    for (uint32_t i = 0; i < 4; i++) Field(g_prompt, kPlace + i * 4) = g_was[i];
+    Field(g_prompt, kFlags) = g_was_flags;
+    kernel::G<uint8_t>(g_prompt + kLocalized) = g_was_localized;
+    g_prompt = 0;
 }

@@ -74,32 +74,41 @@ void ScptTile(X86Context& ctx, uint8_t*) {
     x2 = 320 + (x2 - 320) / port::kWiden;
 }
 
-// ---- Recomp Settings in the Options menu ---------------------------------------------------------------------------
-// The rows of the Options pages, the profile's and the one within a match, are made by the game's scripts. What every
-// page has besides is the line of buttons at the bottom, with a Y neither of the two uses: here it is Recomp Settings.
-static bool OptionsPage(uint32_t page) {
+// ---- Recomp Settings and Quit Game in the menus --------------------------------------------------------------------
+// The rows of the pages are made by the game's scripts. What every page has besides is the line of buttons at the
+// bottom, with a Y that these do not use: on the Options pages, the profile's and the one within a match, it is Recomp
+// Settings, on the Multiplayer menu and the menu within a match Quit Game.
+enum class Extra { kNone, kSettings, kQuit };
+
+static Extra ExtraButton(uint32_t page) {
     constexpr uint32_t kNames = 0x3846AC;  // the engine's names: pointers to entries with the text at +C
     const uint32_t type = kernel::G<uint32_t>(page + 0x24);
     const uint32_t entry = type ? kernel::G<uint32_t>(kernel::G<uint32_t>(kNames) + kernel::G<uint32_t>(type + 0x20) * 4) : 0;
-    if (!entry) return false;
+    if (!entry) return Extra::kNone;
     auto is = [&](const char* name) {
         for (uint32_t i = 0;; i++) {
             if (kernel::G<uint16_t>(entry + 12 + i * 2) != uint8_t(name[i])) return false;
             if (!name[i]) return true;
         }
     };
-    return is("New_Profile_M") || is("All_Settings");
+    if (is("New_Profile_M") || is("All_Settings")) return Extra::kSettings;
+    return is("Menu_Multi") || is("SSMenu_LANMainPage") || is("Start_Menu") ? Extra::kQuit : Extra::kNone;
 }
 
 // a page of the menus is drawn, on entry: ecx is the page. Its text for Y is given by the engine's own assignment.
 void ScptMenuPage(X86Context& ctx, uint8_t*) {
     constexpr uint32_t kButtonY = 0x1C4, kShown = 0x1DC, kY = 8, kAssign = 0x11260;
     const uint32_t page = ctx.ecx;
-    if ((kernel::G<uint32_t>(page + kShown) & kY) || !OptionsPage(page)) return;
-    static const char kText[] = "Recomp Settings";
+    const Extra extra = ExtraButton(page);
+    if (extra == Extra::kNone) return;
+    const char* text = extra == Extra::kQuit ? port::QuitText() : "Recomp Settings";
+    const uint32_t size = uint32_t(std::strlen(text)) + 1, now = kernel::G<uint32_t>(page + kButtonY);
+    bool same = now && kernel::G<uint32_t>(page + kButtonY + 4) == size;
+    for (uint32_t i = 0; same && i < size; i++) same = kernel::G<uint16_t>(now + i * 2) == uint8_t(text[i]);
+    if (same && (kernel::G<uint32_t>(page + kShown) & kY)) return;
     const X86Context before = ctx;
-    ctx.esp -= sizeof kText * 2;
-    for (uint32_t i = 0; i < sizeof kText; i++) kernel::G<uint16_t>(ctx.esp + i * 2) = uint8_t(kText[i]);
+    ctx.esp -= (size * 2 + 3) & ~3u;
+    for (uint32_t i = 0; i < size; i++) kernel::G<uint16_t>(ctx.esp + i * 2) = uint8_t(text[i]);
     ctx.ecx = page + kButtonY;
     kernel::CallGuest(ctx, kAssign, {ctx.esp});
     ctx = before;
@@ -110,8 +119,12 @@ void ScptMenuPage(X86Context& ctx, uint8_t*) {
 // that lights up, not yet stored. True, handled, for Y on the pages above.
 bool ScptMenuKey(X86Context& ctx, uint8_t*) {
     constexpr uint8_t kY = 0xCB, kReleased = 3;
-    if (kernel::G<uint8_t>(ctx.edi) != kY || !OptionsPage(ctx.esi)) return false;
+    if (kernel::G<uint8_t>(ctx.edi) != kY) return false;
+    const Extra extra = ExtraButton(ctx.esi);
+    if (extra == Extra::kNone) return false;
     kernel::G<uint32_t>(ctx.esi + 0x1DC) = ctx.ecx;
-    if (kernel::G<uint8_t>(ctx.ebx) == kReleased) app::panel::Open();
+    if (kernel::G<uint8_t>(ctx.ebx) != kReleased) return true;
+    if (extra == Extra::kQuit) port::QuitPressed();
+    else app::panel::Open();
     return true;
 }

@@ -363,3 +363,12 @@ call = "ScptMenuPage"
 at = 0x1F5F9E
 call = "ScptMenuKey"
 on_true = 0x1F5F93
+
+# Quit Game on the first menu and the pause menu: a page's own drawing, before and after
+[[hook]]
+at = 0x1F64A8
+call = "ScptMenuPrompt"
+
+[[hook]]
+at = 0x1F64B0
+call = "ScptMenuPromptDone"

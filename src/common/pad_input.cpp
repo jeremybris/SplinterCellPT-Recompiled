@@ -17,6 +17,7 @@
 #include <windows.h>
 #endif
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -26,6 +27,7 @@
 
 #include "app/panel.h"
 #include "common/mouse.h"
+#include "common/port.h"
 #include "core/input.h"
 #include "core/log.h"
 
@@ -192,6 +194,13 @@ static void ReadPad(int port, input::Pad& p) {
     p.rx = Axis(dir[7] - dir[6], p.rx);
 }
 
+static std::atomic<uint32_t> g_held_b{0};  // a bit for each port
+
 void ScptPadInput(int port, input::Pad& p) {
     ReadPad(port, p);
+    const uint32_t bit = 1u << port;
+    if (p.connected && p.analog[kB] > 0x20) g_held_b |= bit;
+    else g_held_b &= ~bit;
 }
+
+bool port::HeldB() { return g_held_b != 0; }

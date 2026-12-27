@@ -19,4 +19,11 @@ void SawWideView();     // game thread
 bool WideFrame();       // any thread
 float FrameAspect();    // any thread, GameInfo::frame_aspect
 constexpr float kWiden = (16.0f / 9.0f) / (4.0f / 3.0f);
+
+// The menus' button that ends the program. A second press within a few seconds does, so that no progress is lost to one
+// press by mistake. Game thread.
+const char* QuitText();  // what stands beside the button now
+void QuitPressed();
+
+bool HeldB();  // any controller, as the game was last told
 }
