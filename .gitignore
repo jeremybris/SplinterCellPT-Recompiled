@@ -1,0 +1,14 @@
+# build output, captures, the game's own files and everything made from them
+/out/
+/assets/
+/generated/
+/analysis/
+/hdd/
+/logs/
+__pycache__/
+settings.toml
+*.zip
+*.tar.xz
+*.pdb
+*.log
+*.orig

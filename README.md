@@ -1,0 +1,87 @@
+# Tom Clancy's Splinter Cell: Pandora Tomorrow - XBE Recomp
+
+An unofficial native Windows port of the original Xbox version of Splinter Cell: Pandora Tomorrow (USA, Europe), made by static recompilation: the game's x86 code is translated to C++ and built for 64-bit Windows, and the Xbox's system, Direct3D and DirectSound calls are answered by a native runtime.
+
+This port was created using the [Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp) tool.
+
+> [!NOTE]
+> This project does not include any game assets. You must provide the files from your own legally acquired copy of the game to install or build.
+
+The disc holds three programs, and so does the port. Start `SplinterCellPT.exe`; it starts the others by itself.
+
+| On the disc | Here | |
+|---|---|---|
+| `default.xbe` | `SplinterCellPT.exe` | Title, main menu |
+| `Offline.xbe` | `SplinterCellPT_Campaign.exe` | Single player |
+| `Online.xbe` | `SplinterCellPT_Versus.exe` | Versus, spies against mercenaries |
+
+## Playing
+
+- The game's disc image (`.iso`), or its extracted files, goes in the `assets` folder beside the exe.
+- Run `SplinterCellPT.exe`. **F10** opens Recomp Settings anywhere.
+- Saves are in `hdd`, settings in `settings.toml` and logs in `logs`, all beside the exe.
+
+### Settings
+
+- **Display**: monitor, windowed or borderless or fullscreen, resolution, render resolution, V-Sync, HDR, colour blind modes.
+- **Widescreen**: Automatic, On or Off. The original is 4:3 only. In play the view shows more to the sides, with the HUD in proportion. Menus and films stay 4:3.
+- **Renderer**: DirectX 12, DirectX 11 or Vulkan.
+- **Mouse** sensitivity and inversion, and **skipping the logo**.
+
+### Keyboard and mouse
+
+The mouse turns the view directly, without the stick's ramp or speed limit.
+
+| In play | Xbox | | In menus | Xbox |
+|---|---|---|---|---|
+| W A S D | Left stick | | Arrows, W A S D | Move |
+| Mouse, I J K L | Look | | Enter, Space | A |
+| Left / right button | Right / left trigger | | Esc, Backspace | B |
+| E | A | | Q / R | X / Y |
+| C, left Ctrl | B | | P | START |
+| F | X | | Tab | BACK |
+| Space | Y | | | |
+| Q / H | White / black | | | |
+| X | Left stick click | | | |
+| V, middle button | Right stick click | | | |
+| 1, N | Night vision (D-pad left) | | | |
+| 2, T | Thermal vision (D-pad right) | | | |
+| Esc, P / Tab | START / BACK | | | |
+
+As on the console, a level ignores the D-pad and START until you move or press a face button once: that is how the game picks its controller.
+
+## Status
+
+Checked with scripted input, mostly on DirectX 12:
+
+- Title, films and main menu; a new profile into the first mission; the front end into Versus.
+- All 19 campaign maps load and draw. Only the embassy was played, for a short while: walking, both goggles, aiming, firing.
+- Saving at a checkpoint and loading that save again; profiles survive a restart.
+- Versus: menus, both tutorials start, the in-game menu, quitting back to the menus. A profile made in the campaign works in Versus.
+- Mouse look, widescreen with its return to 4:3 in menus, and Recomp Settings.
+- DirectX 11 and Vulkan draw the embassy, with both goggles.
+- Sound plays. Nobody has listened to it: only its level was measured.
+
+Not checked yet: a playthrough, finishing a map and moving to the next, a real controller, a real keyboard and mouse, matches over system link, long sessions, other releases of the game. Xbox Live does not work. There is no Linux build.
+
+## Building
+
+1. Install Visual Studio 2022 with **Desktop development with C++**, **C++ Clang tools for Windows** and **C++ CMake tools for Windows**.
+2. Put `default.xbe`, `Offline.xbe` and `Online.xbe` from your disc in `assets`.
+3. Run `tools\build.bat`. The programs are written to `out\build\release`. The disc image goes in `out\build\release\assets`.
+
+The functions and hooks of each program are in `config/`; `src/campaign`, `src/versus` and `src/common` hold the port's own code. The configs were completed by hand after the scan, so do not generate them again.
+
+## Testing tools
+
+- `tools/test.sh <name> <seconds,...> [level] [input script]` runs a separate copy and saves frames to `analysis/`. The notes at its top list the options.
+- `SCPT_LEVEL=1_1_1_EMBASSY` in the environment starts the campaign in that map.
+- `tools/uobj.py` lists Unreal objects by name in a Versus capture.
+
+## Credits
+
+- [Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp), the recompiler and runtime this is built on.
+- [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) for the overridable function layout and instruction hooks.
+- [Zydis](https://github.com/zyantific/zydis), [toml++](https://github.com/marzer/tomlplusplus), [Dear ImGui](https://github.com/ocornut/imgui) and [SDL](https://github.com/libsdl-org/SDL).
+
+The SDK in `sdk/` has its own MIT licence, [sdk/LICENSE](sdk/LICENSE). The game belongs to its owners.
