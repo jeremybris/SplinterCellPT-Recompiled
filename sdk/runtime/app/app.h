@@ -93,6 +93,7 @@ struct GameFiles {
     std::vector<uint8_t> xbe;
 };
 bool FindGame(GameFiles& game);
+bool ApplyDiscPatch(std::vector<uint8_t>& xbe);  // an xbe as on the disc into the form extract-xiso writes, which this port is built from
 std::string Sha1(const std::vector<uint8_t>& data);  // lower case hex
 // the recompiled code, <exe>.dll, built from the game in assets when missing or out of date (game_code.cpp) and
 // loaded; false after telling the player why the game cannot start, or when they chose not to start it yet
