@@ -27,12 +27,12 @@ namespace gpu {
 // longest a frame missing draws keeps the last whole frame on screen
 constexpr auto kHoldMax = std::chrono::milliseconds(200);
 
-// longest a frame waits for pipelines whose shaders are compiled: a driver mostly links them in a millisecond or two,
-// and a wait inside the frame's own spare time shows no gap where a held frame does
-constexpr auto kLinkWaitMax = std::chrono::milliseconds(8);
+// longest a frame's draws wait for new shaders and pipelines in all before the frame is held back: most are there by then,
+// and one late frame shows less than the held ones
+constexpr auto kLinkWaitMax = std::chrono::milliseconds(15);
 
-// runs job on a build thread
-void PostBuild(std::function<void()> job);
+// runs job on a build thread; first: before the jobs that wait, as a draw waits for it
+void PostBuild(std::function<void()> job, bool first = false);
 // the same once no PostBuild job waits, on at most half of the build threads: what no draw has asked for yet, the
 // lowest rank first
 void PostAhead(std::function<void()> job, int rank);
@@ -54,6 +54,7 @@ public:
     ID3DBlob* Code(uint64_t hash);  // null when it does not compile, the errors logged once
     void Both(uint64_t first, uint64_t second, ID3DBlob*& a, ID3DBlob*& b);  // Code of two, side by side
     bool Ready(uint64_t hash);      // Code returns at once
+    bool ReadyBy(uint64_t hash, std::chrono::steady_clock::time_point deadline);  // waits until then
     // compiled when the build threads have nothing better to do; source runs there too
     void Ahead(std::function<std::string()> source, const char* entry, const char* profile, int rank);
     bool Stored(uint64_t hash);     // Ready, from an earlier run when this one has not registered it

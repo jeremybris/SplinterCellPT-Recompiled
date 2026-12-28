@@ -258,3 +258,19 @@ void ScptMenuPromptDone(X86Context&, uint8_t*) {
     kernel::G<uint8_t>(g_prompt + kLocalized) = g_was_localized;
     g_prompt = 0;
 }
+
+// The pause menu opening and closing: the game has told its sounds to fade out or in, then only updates them for 0.2 s,
+// which stood the picture still. Every frame updates them too, so the fade goes on without that: true ends the wait once
+// the sound engine has had a turn, which it gets every fifth update. A map's start keeps the wait, under its loading screen
+bool ScptSoundFade(X86Context& ctx, uint8_t*) {
+    constexpr uint32_t kBegan = 0x10, kReturn = 0x18, kMapStart = 0x9CBE0;
+    constexpr int kTurns = 5;
+    static uint64_t began = 0;
+    static int turns = 0;
+    if (kernel::G<uint32_t>(ctx.esp + kReturn) == kMapStart) return false;
+    if (uint64_t t = kernel::G<uint64_t>(ctx.esp + kBegan); t != began) {
+        began = t;
+        turns = 0;
+    }
+    return turns++ >= kTurns;
+}

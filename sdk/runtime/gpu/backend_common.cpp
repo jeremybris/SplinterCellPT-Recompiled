@@ -937,12 +937,14 @@ static void LogLateFrame(const Perf& was, double ms) {
 void LogStutter() {
     constexpr double kGapMs = 50;
     constexpr double kAwayMs = 10000;  // paused in the background
-    constexpr int kMostLines = 300;
+    constexpr int kMostLines = 300;    // for each kind: a loading screen that redraws every 50 ms leaves the long ones theirs
+    constexpr double kLongMs = 75;
     static PerfClock::time_point last = PerfClock::now();
     static Perf was;
-    static int lines = 0;
+    static int counts[2] = {};
     const Perf& p = g_perf;
     double ms = PerfMs(last);
+    int& lines = counts[ms >= kLongMs];
     double title = g_title_longest_us.exchange(0) / 1000.0;
     if (ms >= kGapMs && ms < kAwayMs && lines < kMostLines) {
         lines++;

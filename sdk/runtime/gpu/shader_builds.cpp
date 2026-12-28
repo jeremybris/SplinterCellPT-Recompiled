@@ -100,8 +100,11 @@ static void Post(Queue queue) {
     p.wake.notify_one();
 }
 
-void PostBuild(std::function<void()> job) {
-    Post([&](Pool& p) { p.jobs.push_back(std::move(job)); });
+void PostBuild(std::function<void()> job, bool first) {
+    Post([&](Pool& p) {
+        if (first) p.jobs.push_front(std::move(job));
+        else p.jobs.push_back(std::move(job));
+    });
 }
 
 void PostAhead(std::function<void()> job, int rank) {
@@ -132,7 +135,7 @@ ComPtr<ID3DBlob> ShaderBuilds::CompileDxbc(const std::string& src, const std::st
 #endif
 
 void ShaderBuilds::Both(uint64_t first, uint64_t second, ID3DBlob*& a, ID3DBlob*& b) {
-    if (!Ready(first) && !Ready(second)) PostBuild([this, second] { Code(second); });
+    if (!Ready(first) && !Ready(second)) PostBuild([this, second] { Code(second); }, true);
     a = Code(first);
     b = Code(second);  // here when no build thread took it yet
 }
@@ -183,6 +186,12 @@ bool ShaderBuilds::Stored(uint64_t hash) {
 bool ShaderBuilds::Ready(uint64_t hash) {
     std::lock_guard lock(lock_);
     return shaders_[hash].state == State::Done;
+}
+
+bool ShaderBuilds::ReadyBy(uint64_t hash, std::chrono::steady_clock::time_point deadline) {
+    std::unique_lock lock(lock_);
+    Shader& s = shaders_[hash];
+    return done_.wait_until(lock, deadline, [&] { return s.state == State::Done; });
 }
 
 ID3DBlob* ShaderBuilds::Code(uint64_t hash) {

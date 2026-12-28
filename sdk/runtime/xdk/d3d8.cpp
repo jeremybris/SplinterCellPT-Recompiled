@@ -26,15 +26,21 @@
 #include "gpu/backend.h"
 #include "gpu/capture.h"
 #include "gpu/render_hooks.h"
+#include "gpu/shader_list.h"
 #include "gpu/shaders.h"
 #include "gpu/simple_dirty.h"
 #include "gpu/texture.h"
 #include "gpu/vertex.h"
+#include "xbe/xbe.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 #include "xdk/layout.h"
 
 using namespace kernel;
+
+namespace kernel {
+extern const xbe::Image* g_image;  // kernel/boot.cpp
+}
 
 namespace dispatch {
 bool InCode(uint32_t va);  // cpu/dispatch.cpp
@@ -1325,6 +1331,15 @@ HLE_STDCALL(D3DDevice_SetIndices, 2) {
 
 // shaders
 
+// once, as the title makes or sets its first pixel shader: those it makes later are in its image already
+static void FindListedShaders() {
+    static const bool searched = [] {
+        gpu::shader_list::Find(HostPtr(kernel::g_image->base), kernel::g_image->image_size);
+        return true;
+    }();
+    (void)searched;
+}
+
 HLE_STDCALL(D3DDevice_CreateVertexShader, 4) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     uint32_t decl = a[0], func = a[1], out = a[2];
@@ -1343,6 +1358,7 @@ HLE_STDCALL(D3DDevice_CreateVertexShader, 4) {
         for (uint32_t i = 0; i < n * 4; i++) vs->program.push_back(R32(func + 4 + i * 4));
     }
     gpu::ParseDeclaration(*vs);
+    gpu::shader_list::AddProgram(vs->program);
     // guest object fields titles read: they size their program slots from the instruction count
     constexpr uint32_t kObjectRefs = 0x0;
     constexpr uint32_t kObjectInstructions = 0x8;
@@ -1649,6 +1665,8 @@ HLE_STDCALL(D3DDevice_CreatePixelShader, 2) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     auto ps = std::make_shared<gpu::PixelShader>();
     std::memcpy(ps->def, HostPtr(a[0]), sizeof(ps->def));
+    FindListedShaders();
+    gpu::shader_list::AddDefinition(ps->def);
     uint32_t rec = mem::AllocSystem(16, 16);
     ps->handle = rec;
     g_ps[rec] = ps;
@@ -1682,6 +1700,8 @@ HLE_STDCALL(D3DDevice_SetPixelShader, 1) {
             ps = std::make_shared<gpu::PixelShader>();
             ps->handle = a[0];
             std::memcpy(ps->def, def, sizeof(ps->def));
+            FindListedShaders();
+            gpu::shader_list::AddDefinition(ps->def);
         }
         g_state.ps = ps;
     } else {

@@ -73,11 +73,12 @@ Not checked yet: a playthrough, finishing a map and moving to the next, a real c
 2. Put `default.xbe`, `Offline.xbe` and `Online.xbe` from your disc in `assets`.
 3. Run `tools\build.bat`. The programs are written to `out\build\release`. The disc image goes in `out\build\release\assets`.
 
-The functions and hooks of each program are in `config/`; `src/campaign`, `src/versus` and `src/common` hold the port's own code. The configs were completed by hand after the scan, so do not generate them again.
+The functions and hooks of each program are in `config/`; `src/campaign`, `src/versus` and `src/common` hold the port's own code. `shader_list.inc` lists how the game was seen to draw, as settings and hashes without any of its shaders, so that they are built from your own disc image while the game starts and not in the middle of play. The configs were completed by hand after the scan, so do not generate them again.
 
 ## Testing tools
 
 - `tools/test.sh <name> <seconds,...> [level] [input script]` runs a separate copy and saves frames to `analysis/`. The notes at its top list the options.
+- `tools/shader_list.sh` records the kinds of draw the game makes, for the lists in `src/*/shader_list.inc`. The notes at its top list the options.
 - `SCPT_LEVEL=1_1_1_EMBASSY` in the environment starts the campaign in that map.
 - `tools/uobj.py` lists Unreal objects by name in a Versus capture.
 

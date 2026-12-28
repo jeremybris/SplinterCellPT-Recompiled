@@ -37,6 +37,7 @@
 #include "gpu/capture.h"
 #include "gpu/render_hooks.h"
 #include "gpu/shader_builds.h"
+#include "gpu/shader_list.h"
 #include "gpu/shader_store.h"
 #include "gpu/shaders.h"
 #include "gpu/texture.h"
@@ -402,10 +403,12 @@ private:
     void EnsurePixelShader(const PixelKey& pk, DrawShaders& sh);
     void BuildPipelineKey(const State& s, const Assembled& a, uint64_t vh, uint64_t ph, PsoKey& k);
     ID3D12PipelineState* EnsurePipeline(const PsoKey& k, bool wait);
-    void PostPipeline(const PsoKey& k, uint64_t hash);
+    void PostPipeline(const PsoKey& k, uint64_t hash, bool drawn);
     void PostStoredPipelines();
     void TakeBuiltPipelines();
     bool AwaitLink(uint64_t hash);
+    void BuildPipeline(const PsoKey& k, uint64_t hash);
+    void PostListedPipelines();
     ComPtr<ID3D12PipelineState> CreatePipeline(const PsoKey& k);
     void FillPipelineDesc(const PsoKey& k, ID3DBlob* vs, ID3DBlob* ps, D3D12_GRAPHICS_PIPELINE_STATE_DESC& d) const;
     void ExpandPoints(D3D12_GRAPHICS_PIPELINE_STATE_DESC& d, bool sprite);
@@ -575,6 +578,8 @@ private:
     std::vector<std::pair<uint64_t, ComPtr<ID3D12PipelineState>>> built_;  // under built_lock_
     std::atomic<bool> built_ready_{false};
     std::condition_variable built_wake_;
+    std::unordered_set<uint64_t> claimed_;  // under built_lock_: pipelines a build thread has begun
+    size_t listed_ = 0;                     // of shader_list's entries, those posted
     std::chrono::nanoseconds link_waited_{0};  // this frame
     bool unfinished_ = false;  // this frame skipped a draw
     std::chrono::steady_clock::time_point shown_t_{};  // the last frame shown
@@ -1745,8 +1750,8 @@ ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, bool wait) {
     auto it = psos_.find(h);
     if (it != psos_.end()) return it->second.Get();
     if (app::Get().async_shaders && !wait && !cap_.file) {
-        PostPipeline(k, h);
-        if (shaders_.Ready(k.vs) && shaders_.Ready(k.ps) && AwaitLink(h)) return psos_[h].Get();
+        PostPipeline(k, h, true);
+        if (AwaitLink(h)) return psos_[h].Get();
         unfinished_ = true;
         return nullptr;
     }
@@ -1756,6 +1761,7 @@ ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, bool wait) {
 
 // the pipeline is in psos_, waited for with what the frame has left of kLinkWaitMax
 bool D3D12Backend::AwaitLink(uint64_t hash) {
+    PerfScope perf_compile{g_perf.compile, true};
     auto start = std::chrono::steady_clock::now();
     {
         std::unique_lock lock(built_lock_);
@@ -1768,15 +1774,43 @@ bool D3D12Backend::AwaitLink(uint64_t hash) {
     return psos_.count(hash) != 0;
 }
 
-void D3D12Backend::PostPipeline(const PsoKey& k, uint64_t hash) {
-    if (!building_.insert(hash).second) return;
-    PostBuild([this, k, hash] {
-        ComPtr<ID3D12PipelineState> pso = CreatePipeline(k);
+// drawn: a draw waits for it
+void D3D12Backend::PostPipeline(const PsoKey& k, uint64_t hash, bool drawn) {
+    if (drawn && !building_.insert(hash).second) return;
+    PostBuild([this, k, hash] { BuildPipeline(k, hash); }, drawn);
+}
+
+// on a build thread, once for each hash
+void D3D12Backend::BuildPipeline(const PsoKey& k, uint64_t hash) {
+    {
         std::lock_guard lock(built_lock_);
-        built_.emplace_back(hash, std::move(pso));
-        built_ready_ = true;
-        built_wake_.notify_all();
-    });
+        if (!claimed_.insert(hash).second) return;
+    }
+    auto made = CreatePipeline(k);
+    std::lock_guard lock(built_lock_);
+    built_.emplace_back(hash, std::move(made));
+    built_ready_ = true;
+    built_wake_.notify_all();
+}
+
+// the pipelines of the title's shader list, once what they are made from is known
+void D3D12Backend::PostListedPipelines() {
+    if (!app::Get().async_shaders || listed_ == shader_list::Known()) return;
+    std::vector<shader_list::Entry> entries = shader_list::KnownFrom(listed_);
+    listed_ += entries.size();
+    for (const shader_list::Entry& e : entries) {
+        PostAhead([this, e, msaa = msaa_] {
+            PsoKey k = e.pso;
+            k.vs = shaders_.Register(shader_list::EntryVertexHlsl(e), "main", "vs_5_0");
+            k.ps = shaders_.Register(shader_list::EntryPixelHlsl(e), "main", "ps_5_0");
+            BuildPipeline(k, Hash(&k, sizeof(k)));
+            if (msaa != k.samples) {
+                k.samples = msaa;
+                BuildPipeline(k, Hash(&k, sizeof(k)));
+            }
+            shader_list::Built();
+        }, shader_list::kRank);
+    }
 }
 
 // the pipelines earlier runs drew with are made while the game starts, not when they are first drawn
@@ -1786,7 +1820,7 @@ void D3D12Backend::PostStoredPipelines() {
         PsoKey k;
         if (data.size() != sizeof(k)) continue;
         std::memcpy(&k, data.data(), sizeof(k));
-        if (shaders_.Stored(k.vs) && shaders_.Stored(k.ps)) PostPipeline(k, Hash(&k, sizeof(k)));
+        if (shaders_.Stored(k.vs) && shaders_.Stored(k.ps)) PostPipeline(k, Hash(&k, sizeof(k)), false);
     }
 }
 
@@ -2630,6 +2664,7 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     BuildPipelineKey(s, a, sh.vh, sh.ph, k);
     k.sprite = sh.sprite;
     uint32_t stencil_ref = SimpleState(s, kMStencilRef) & 0xFF;
+    if (shader_list::Recording()) shader_list::Record(s, a, sh, pk, k);
     if (hooks_) hooks_->Pipeline(s, k, stencil_ref);
     // a quad is a picture or a pass over the screen: left out it shows what lies under it, so it waits
     ID3D12PipelineState* pso = EnsurePipeline(k, count <= kQuadVertices);
@@ -3125,6 +3160,7 @@ void D3D12Backend::Present(const Surface& front) {
     } else if (g_capture.exchange(false) && CaptureOn()) {
         StartCapture(cap_);
     }
+    PostListedPipelines();
     hdr_ = hdr_watch_.Update();
     ResizeSwap();
     bool fresh = !FindTarget(front, false);
