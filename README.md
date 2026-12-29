@@ -1,5 +1,7 @@
 # Tom Clancy's Splinter Cell: Pandora Tomorrow - XBE Recomp
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 An unofficial native Windows port of the original Xbox version of Splinter Cell: Pandora Tomorrow (USA, Europe), made by static recompilation: the game's x86 code is translated to C++ and built for 64-bit Windows, and the Xbox's system, Direct3D and DirectSound calls are answered by a native runtime.
 
 This port was created using the [Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp) tool.
@@ -24,7 +26,7 @@ The disc holds three programs, and so does the port. Start `SplinterCellPT.exe`;
 - **F10** opens Recomp Settings anywhere.
 - Recomp Settings is in the game's own menus too: in the campaign, pause, then **Options**, **Video**, **Recomp Settings**; in Versus, **Y** on the **Options** page. The controller works it: d-pad to choose and change, X to apply a new display, B to go back.
 - **Quit Game** is at the bottom of the menus: **B** on the main menu, **Y** on the Single Player menu, the pause menu, the Multiplayer menu and the menu within a match. Press it twice; unsaved progress is lost.
-- Saves are in `hdd`, settings in `settings.toml` and logs in `logs`, all beside the exe.
+- Saves are in `hdd`, settings in `settings.toml` and logs in `logs`, all beside the exe. With [RecompLauncher](https://recomplauncher.com) they are in `recompdata`; it reads `recomplauncher.json` to ask for your copy, prepare the game and show the settings.
 
 ### Settings
 
