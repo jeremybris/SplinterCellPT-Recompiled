@@ -30,4 +30,4 @@ for %%f in (msvcp140 vcruntime140) do copy /y "%VCRUNTIME%\%%f.dll" "%OUT%\compi
 rem the SDK's licence goes with the SDK's code, as in the Linux release
 copy /y "%SDK%\LICENSE" "%OUT%\compiler\LICENSE" >nul
 rem the compiler folder without its work folder: no game code goes in the zip, the first start builds it
-7z a "%ZIP%" ".\%OUT%\%GAME_EXE%.exe" ".\%OUT%\%GAME_EXE%_Campaign.exe" ".\%OUT%\%GAME_EXE%_Versus.exe" ".\%OUT%\release\assets" ".\%OUT%\compiler" ".\%OUT%\dxcompiler.dll" ".\%OUT%\dxil.dll" .\README.md "%SDK%\THIRD_PARTY.txt" "%D3DCOMPILER%" "%VCRUNTIME%\msvcp140.dll" "%VCRUNTIME%\vcruntime140.dll" "%VCRUNTIME%\vcruntime140_1.dll" -xr!work
+7z a "%ZIP%" ".\%OUT%\%GAME_EXE%.exe" ".\%OUT%\%GAME_EXE%_Campaign.exe" ".\%OUT%\%GAME_EXE%_Versus.exe" ".\%OUT%\release\assets" ".\%OUT%\compiler" ".\%OUT%\dxcompiler.dll" ".\%OUT%\dxil.dll" .\README.md .\LICENSE "%SDK%\THIRD_PARTY.txt" "%D3DCOMPILER%" "%VCRUNTIME%\msvcp140.dll" "%VCRUNTIME%\vcruntime140.dll" "%VCRUNTIME%\vcruntime140_1.dll" -xr!work

@@ -92,4 +92,4 @@ The functions and hooks of each program are in `config/`; `src/campaign`, `src/v
 - [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) for the overridable function layout and instruction hooks.
 - [Zydis](https://github.com/zyantific/zydis), [toml++](https://github.com/marzer/tomlplusplus), [Dear ImGui](https://github.com/ocornut/imgui) and [SDL](https://github.com/libsdl-org/SDL).
 
-The SDK in `sdk/` has its own MIT licence, [sdk/LICENSE](sdk/LICENSE). The game belongs to its owners.
+The port's own code is under the MIT licence, [LICENSE](LICENSE). The SDK in `sdk/` has its own MIT licence, [sdk/LICENSE](sdk/LICENSE). The game belongs to its owners.
