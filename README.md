@@ -17,8 +17,11 @@ The disc holds three programs, and so does the port. Start `SplinterCellPT.exe`;
 
 ## Playing
 
-- The game's disc image (`.iso`), or its extracted files, goes in the `assets` folder beside the exe.
-- Run `SplinterCellPT.exe`. **F10** opens Recomp Settings anywhere.
+1. Download the Windows zip from [Releases](https://github.com/jeremybris/SplinterCellPT-Recompiled/releases) and extract it into a folder you can write to. It needs 64-bit Windows 10 or later, a graphics card with Direct3D 12, Direct3D 11 or Vulkan 1.3, and about 5 GB of free space with your disc image.
+2. Put your disc image (`.iso`), or the game's extracted files, in the `assets` folder beside the exe.
+3. Run `SplinterCellPT.exe`. The first start translates the game's code from your copy, which can take 10 minutes or more and happens once per version. The compiler is included.
+
+- **F10** opens Recomp Settings anywhere.
 - Recomp Settings is in the game's own menus too: in the campaign, pause, then **Options**, **Video**, **Recomp Settings**; in Versus, **Y** on the **Options** page. The controller works it: d-pad to choose and change, X to apply a new display, B to go back.
 - **Quit Game** is at the bottom of the menus: **B** on the main menu, **Y** on the Single Player menu, the pause menu, the Multiplayer menu and the menu within a match. Press it twice; unsaved progress is lost.
 - Saves are in `hdd`, settings in `settings.toml` and logs in `logs`, all beside the exe.
@@ -72,6 +75,7 @@ Not checked yet: a playthrough, finishing a map and moving to the next, a real c
 1. Install Visual Studio 2022 with **Desktop development with C++**, **C++ Clang tools for Windows** and **C++ CMake tools for Windows**.
 2. Put `default.xbe`, `Offline.xbe` and `Online.xbe` from your disc in `assets`.
 3. Run `tools\build.bat`. The programs are written to `out\build\release`. The disc image goes in `out\build\release\assets`.
+4. `release.bat v0.1.0` packs a zip, with 7-Zip. It holds no game code: the first start makes that from the player's own copy.
 
 The functions and hooks of each program are in `config/`; `src/campaign`, `src/versus` and `src/common` hold the port's own code. `shader_list.inc` lists how the game was seen to draw, as settings and hashes without any of its shaders, so that they are built from your own disc image while the game starts and not in the middle of play. The configs were completed by hand after the scan, so do not generate them again.
 
