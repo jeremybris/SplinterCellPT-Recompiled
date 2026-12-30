@@ -410,6 +410,7 @@ std::atomic<bool> g_opened{false};  // opened since the last frame drawn
 void FeedPad() {
     static uint32_t sent = 0;
     ImGuiIO& io = ImGui::GetIO();
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;  // else ImGui forgets LB and RB each frame
     uint32_t held = IsOpen() ? g_pad_held.load(std::memory_order_relaxed) : 0;
     for (const auto& [bit, key] : kPadKeys) {
         if ((held ^ sent) & bit) io.AddKeyEvent(key, held & bit);

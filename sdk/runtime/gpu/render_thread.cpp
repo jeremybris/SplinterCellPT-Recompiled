@@ -33,6 +33,7 @@
 #include "gpu/backend.h"
 #include "gpu/capture.h"
 #include "gpu/interpolate.h"
+#include "gpu/render_hooks.h"
 #include "gpu/simple_dirty.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
@@ -659,6 +660,7 @@ private:
 
     // the title's frame is drawn, and so are the pictures before it: they go up evenly over the time it stands for
     void PresentFrame(const Cmd& c) {
+        g_title_frames++;
         const bool follows = g_views > 1 && draws_.EndFrame();
         const uint32_t views = g_views, want = app::FramesPerTitleFrame();
         if (want != views) draws_.Forget();

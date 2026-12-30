@@ -1,39 +1,31 @@
-// Keyboard as the controller in port 0, and a scripted pad for unattended testing.
-//
-// Keyboard (only while the game window has the focus; merged with a real controller if one is plugged in):
-//   in play     W A S D move, mouse look (mouse.cpp), left button fires (right trigger), right button the other fire (left
-//               trigger), E interact (A), C or left Ctrl crouch (B), F the weapon in hand (X), Space jump (Y), Q quick
-//               inventory (white), H whistle (black), X back to the wall (left stick click), V or middle button snipe
-//               (right stick click), 1 or N night vision and 2 or T thermal (D-pad left, right), up and down arrow zoom or
-//               gadget (D-pad), Esc START, Tab BACK, I J K L the right stick
-//   in a menu   arrows or W A S D (D-pad), Enter or Space A, Esc or Backspace B, Q X, R Y, Tab BACK, P START
-// A key keeps the meaning it was pressed with until it is let go, so the Esc that pauses does not also back out.
+// The controller in port 0: a real one, the keyboard and the mouse's buttons (keys.cpp), and a script for unattended
+// testing, merged.
 //
 // Script: set SCPT_INPUT_SCRIPT to a text file of lines "<from seconds> <to seconds> <NAME>", times counted from the
 // first poll, or from SCPT_INPUT_T0 (Unix time in milliseconds) when that is set: so a
-// script carries on across a restart of the process. Names: UP DOWN LEFT RIGHT START BACK LTHUMB RTHUMB A B X Y BLACK WHITE LT RT LS_UP LS_DOWN LS_LEFT
-// LS_RIGHT RS_UP RS_DOWN RS_LEFT RS_RIGHT, and MOUSE:<x>:<y>, counts spread over the step. Lines starting with # are skipped. The script works without the window focus.
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
+// script carries on across a restart of the process. Lines starting with # are skipped. It works without the window focus.
+// Names:
+//   UP DOWN LEFT RIGHT START BACK LTHUMB RTHUMB A B X Y BLACK WHITE LT RT LS_UP LS_DOWN LS_LEFT LS_RIGHT RS_UP RS_DOWN
+//   RS_LEFT RS_RIGHT  the controller's
+//   MOUSE:<x>:<y>     counts spread over the step
+//   KEY+<key>         a key goes down, and comes up at the second time if that is later than the first; KEY-<key> lets
+//                     go of it. The names are those in settings.toml: W, SPACE, SHIFT, F5, NUM1, LMB
+//   WHEEL:<notches>, POINTER:<x>:<y> on the 640x480 picture, CLICK, RCLICK, TEXT:<letters>  once, at the first time
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "app/panel.h"
+#include "common/keys.h"
 #include "common/mouse.h"
 #include "common/port.h"
 #include "core/input.h"
 #include "core/log.h"
-
-#ifndef _WIN32
-#include "app/app.h"
-#endif
 
 namespace {
 
@@ -49,7 +41,13 @@ struct Step {
     float mx = 0, my = 0;  // mouse counts still to give
 };
 
+struct Event {
+    double at;
+    std::string what;  // for keys::Script, empty once given
+};
+
 std::vector<Step> g_script;
+std::vector<Event> g_events;
 bool g_script_loaded = false;
 std::chrono::steady_clock::time_point g_start;
 
@@ -83,10 +81,19 @@ void LoadScript() {
         const char* name;
         int rx, ry;
     } kRight[] = {{"RS_UP", 0, 1}, {"RS_DOWN", 0, -1}, {"RS_LEFT", -1, 0}, {"RS_RIGHT", 1, 0}};
-    char line[128], name[32];
+    // those due before a restart have been given
+    const double begun = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_start).count();
+    auto event = [&](double at, const std::string& what) {
+        if (at >= begun) g_events.push_back({at, what});
+    };
+    char line[128], name[64];
     while (std::fgets(line, sizeof(line), f)) {
         double from, to;
-        if (line[0] == '#' || std::sscanf(line, "%lf %lf %31s", &from, &to, name) != 3) continue;
+        if (line[0] == '#' || std::sscanf(line, "%lf %lf %63s", &from, &to, name) != 3) continue;
+        const std::string what = name;
+        for (const char* kind : {"KEY+", "KEY-", "WHEEL:", "POINTER:", "CLICK", "RCLICK", "TEXT:"})
+            if (what.starts_with(kind)) event(from, what);
+        if (what.starts_with("KEY+") && to > from) event(to, "KEY-" + what.substr(4));
         if (float mx, my; std::sscanf(name, "MOUSE:%f:%f", &mx, &my) == 2) g_script.push_back({from, to, 0, -1, 0, 0, 0, 0, mx, my});
         for (auto& n : kNames)
             if (!std::strcmp(n.name, name)) g_script.push_back({from, to, n.buttons, n.analog, n.lx, n.ly});
@@ -94,26 +101,8 @@ void LoadScript() {
             if (!std::strcmp(n.name, name)) g_script.push_back({from, to, 0, -1, 0, 0, n.rx, n.ry});
     }
     std::fclose(f);
-    LOGR("input script: %zu steps from %s", g_script.size(), path);
+    LOGR("input script: %zu steps from %s", g_script.size() + g_events.size(), path);
 }
-
-#ifdef _WIN32
-bool Key(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
-
-bool Focused() {
-    DWORD pid = 0;
-    HWND fg = GetForegroundWindow();
-    return fg && GetWindowThreadProcessId(fg, &pid) && pid == GetCurrentProcessId();
-}
-#else
-// Linux: the runtime's window keeps the keys by their Windows codes, and holds none without the keyboard focus
-enum { VK_LBUTTON = 0x01, VK_RBUTTON = 0x02, VK_MBUTTON = 0x04, VK_BACK = 0x08, VK_TAB = 0x09, VK_RETURN = 0x0D,
-       VK_ESCAPE = 0x1B, VK_LSHIFT = 0xA0, VK_LCONTROL = 0xA2, VK_SPACE = 0x20, VK_LEFT = 0x25, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28 };
-
-bool Key(int vk) { return app::KeyHeld(vk); }
-
-bool Focused() { return true; }
-#endif
 
 int16_t Axis(int dir, int16_t current) { return dir > 0 ? 32767 : dir < 0 ? -32768 : current; }
 
@@ -126,9 +115,10 @@ static void ReadPad(int port, input::Pad& p) {
     }
     if (!g_script_loaded) LoadScript();
 
-    if (!g_script.empty()) {
+    if (!g_script.empty() || !g_events.empty()) {
         double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_start).count();
-        p.connected = true;
+        for (Event& e : g_events)
+            if (!e.what.empty() && t >= e.at) keys::Script(std::exchange(e.what, {}).c_str());
         for (Step& s : g_script) {
             if ((s.mx != 0 || s.my != 0) && t >= s.from) {  // the share due by now
                 float part = t >= s.to ? 1.0f : float((t - s.from) / (s.to - s.from));
@@ -147,51 +137,9 @@ static void ReadPad(int port, input::Pad& p) {
         }
     }
 
-    // the keyboard is always a controller in port 0, so the game finds a pad on a PC without one
-    p.connected = true;
-    static uint8_t held[256] = {};  // 0 up, 1 pressed in play, 2 pressed in a menu, 3 in the settings: not the game's
-    // the settings have the controller and the keyboard: the game sees an idle pad
-    if (app::panel::Steer(port, p)) p = input::Pad{.connected = true};
-    if (app::panel::IsOpen()) {
-        std::memset(held, 3, sizeof(held));
-        return;
-    }
-    if (!Focused()) return;
-    enum { kLSUp = 8, kLSDown, kLSLeft, kLSRight, kRSUp, kRSDown, kRSLeft, kRSRight };  // after the analog buttons
-    struct Bind {
-        int vk;
-        uint16_t button;
-        int analog;  // -1 for a button
-    };
-    static const Bind kPlay[] = {
-        {'W', 0, kLSUp},       {'S', 0, kLSDown},      {'A', 0, kLSLeft},       {'D', 0, kLSRight},
-        {'I', 0, kRSUp},       {'K', 0, kRSDown},      {'J', 0, kRSLeft},       {'L', 0, kRSRight},
-        {VK_LBUTTON, 0, kRT},  {VK_RBUTTON, 0, kLT},   {'E', 0, kA},            {'C', 0, kB},
-        {VK_LCONTROL, 0, kB},  {'F', 0, kX},           {VK_SPACE, 0, kY},       {'Q', 0, kWhite},
-        {'H', 0, kBlack},      {'X', kLThumb, -1},     {'V', kRThumb, -1},      {VK_MBUTTON, kRThumb, -1},
-        {'1', kLeft, -1},      {'N', kLeft, -1},       {'2', kRight, -1},       {'T', kRight, -1},
-        {VK_LEFT, kLeft, -1},  {VK_RIGHT, kRight, -1}, {VK_UP, kUp, -1},        {VK_DOWN, kDown, -1},
-        {VK_ESCAPE, kStart, -1}, {'P', kStart, -1},    {VK_TAB, kBack, -1}};
-    static const Bind kMenu[] = {
-        {'W', kUp, -1},        {'S', kDown, -1},       {'A', kLeft, -1},        {'D', kRight, -1},
-        {VK_UP, kUp, -1},      {VK_DOWN, kDown, -1},   {VK_LEFT, kLeft, -1},    {VK_RIGHT, kRight, -1},
-        {VK_RETURN, 0, kA},    {VK_SPACE, 0, kA},      {VK_ESCAPE, 0, kB},      {VK_BACK, 0, kB},
-        {'Q', 0, kX},          {'R', 0, kY},           {'P', kStart, -1},       {VK_TAB, kBack, -1}};
-    const uint8_t now = mouse::InPlay() ? 1 : 2;
-    for (int vk = 1; vk < 256; ++vk) held[vk] = !Key(vk) ? 0 : held[vk] ? held[vk] : now;
-    int dir[8] = {};
-    auto apply = [&](const Bind& k, uint8_t mode) {
-        if (held[k.vk] != mode) return;
-        p.buttons |= k.button;
-        if (k.analog >= kLSUp) dir[k.analog - kLSUp] = 1;
-        else if (k.analog >= 0) p.analog[k.analog] = 0xFF;
-    };
-    for (const Bind& k : kPlay) apply(k, 1);
-    for (const Bind& k : kMenu) apply(k, 2);
-    p.ly = Axis(dir[0] - dir[1], p.ly);
-    p.lx = Axis(dir[3] - dir[2], p.lx);
-    p.ry = Axis(dir[4] - dir[5], p.ry);
-    p.rx = Axis(dir[7] - dir[6], p.rx);
+    // the settings have the controller: the game sees an idle pad
+    if (app::panel::Steer(port, p)) p = input::Pad{.connected = p.connected};
+    keys::Fill(p);
 }
 
 static std::atomic<uint32_t> g_held_b{0};  // a bit for each port

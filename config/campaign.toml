@@ -353,6 +353,63 @@ call = "ScptSliceProjection"
 at = 0xE0F60
 call = "ScptTile"
 
+# the canvas's functions for scripts, on entry: which part of the HUD draws
+[[hook]]  # SetPos
+at = 0x8B690
+call = "ScptCanvas"
+
+[[hook]]  # DrawTile
+at = 0x8AE50
+call = "ScptCanvas"
+
+[[hook]]  # DrawTileClipped
+at = 0x8B000
+call = "ScptCanvas"
+
+[[hook]]  # DrawTileStretched
+at = 0x8B7E0
+call = "ScptCanvas"
+
+[[hook]]  # DrawTileScaled
+at = 0x8BD20
+call = "ScptCanvas"
+
+[[hook]]  # DrawTileJustified
+at = 0x8BEF0
+call = "ScptCanvas"
+
+[[hook]]  # DrawText
+at = 0x8D1F0
+call = "ScptCanvas"
+
+[[hook]]  # DrawTextClipped
+at = 0x8D4F0
+call = "ScptCanvas"
+
+[[hook]]  # DrawTextJustified
+at = 0x8D8D0
+call = "ScptCanvas"
+
+[[hook]]  # DrawTileFromManager
+at = 0x1E0CC0
+call = "ScptCanvas"
+
+[[hook]]  # DrawLine
+at = 0x1E26C0
+call = "ScptCanvas"
+
+[[hook]]  # DrawRectangle
+at = 0x1E2890
+call = "ScptCanvas"
+
+[[hook]]  # DrawScaleText
+at = 0x1E2C60
+call = "ScptCanvas"
+
+[[hook]]  # DrawTextAligned
+at = 0x1E3870
+call = "ScptCanvas"
+
 # Recomp Settings in the Options menu (src/campaign/hooks.cpp): a menu page is drawn, on entry
 [[hook]]
 at = 0x1F6420
@@ -373,6 +430,16 @@ call = "ScptMenuPrompt"
 at = 0x1F64B0
 call = "ScptMenuPromptDone"
 
+# a save has been written, eax says whether it went well: the last checkpoint is kept with the profile
+[[hook]]
+at = 0x98BAA
+call = "ScptSaved"
+
+# the command LOADGAME, eax: the file asked for is TEMP, the last checkpoint, and not one of the three slots
+[[hook]]
+at = 0x9748C
+call = "ScptLoadGame"
+
 # the game's sounds are paused or let go on, then the program waits 0.2 s for them to fade, the picture standing still:
 # each turn of the two waits (src/campaign/hooks.cpp)
 [[hook]]
@@ -384,3 +451,71 @@ on_true = 0x25EBB
 at = 0x25F44
 call = "ScptSoundFade"
 on_true = 0x25F9E
+
+# a camera of the scene is made, on entry: the field of view
+[[hook]]
+at = 0xD9350
+call = "ScptScene"
+
+# the player's scene is drawn, its sorted translucent surfaces are next: ambient occlusion
+[[hook]]
+at = 0xF285F
+call = "ScptOcclusion"
+
+# a light's distance has just been measured, at esp+1C and esp+C: the shadow distance
+[[hook]]
+at = 0xE5052
+call = "ScptLightDistance"
+
+[[hook]]
+at = 0xE5235
+call = "ScptLightDistance2"
+
+# the scene's vision mode is known, edx: thermal, 4F33B0: night vision. HDR rendering leaves those views' colours alone
+[[hook]]
+at = 0xF2CDF
+call = "ScptVision"
+
+# Keyboard and mouse (src/campaign/controls.cpp): the game reads the controller, on entry
+[[hook]]
+at = 0x124B0
+call = "ScptPoll"
+
+# the left stick as four keys: a move key counts as pushed far enough at every walking speed
+[[hook]]
+at = 0x12CAD
+call = "ScptStickKey"
+
+# a button's picture in the HUD: the key's name instead
+[[hook]]
+at = 0x1E0DE8
+call = "ScptButtonPicture"
+on_true = 0x1E0E30
+
+# the same in the line at the bottom of a menu
+[[hook]]
+at = 0x1FA254
+call = "ScptPromptPicture"
+on_true = 0x1FA371
+
+# texts that name a controller's button: the canvas's print, then breaking into lines, drawing in lines, measuring
+[[hook]]
+at = 0x8DFF0
+call = "ScptText"
+
+[[hook]]
+at = 0x1E2A80
+call = "ScptTextFirst"
+
+[[hook]]
+at = 0x1E3270
+call = "ScptTextFirst"
+
+[[hook]]
+at = 0x8D730
+call = "ScptTextFirst"
+
+# one line of a text broken into lines
+[[hook]]
+at = 0x1E2F60
+call = "ScptTextLine"

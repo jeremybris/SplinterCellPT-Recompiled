@@ -114,7 +114,9 @@ void UiPlatformNewFrame();
 // GameInfo::message on Linux gets key presses in Windows' terms, so a game's hooks read the same on both: msg
 // kMsgKeyDown or kMsgKeyUp (WM_KEYDOWN, WM_KEYUP) with wp the Windows virtual-key code (VK_F1 0x70, letters and
 // digits their upper case ASCII, VK_ESCAPE 0x1B ...) and bit 30 of lp set for a held key's repeat, and kMsgClose
-// (WM_CLOSE) when the window is asked to close.
+// (WM_CLOSE) when the window is asked to close. lp has the scan code from bit 16 and the extended bit 24 as well. WM_CHAR,
+// WM_SYSKEYDOWN and WM_SYSKEYUP, the mouse's buttons, movement, wheel and leaving, WM_SIZE, WM_SETFOCUS and WM_KILLFOCUS
+// come the same way.
 inline constexpr uint32_t kMsgClose = 0x0010, kMsgKeyDown = 0x0100, kMsgKeyUp = 0x0101;
 // the key, or the mouse button by its code, is down and the game window has the keyboard (GetAsyncKeyState)
 bool KeyHeld(int windows_vk);

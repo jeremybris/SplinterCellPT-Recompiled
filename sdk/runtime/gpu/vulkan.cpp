@@ -92,6 +92,7 @@ VkFormat Vk(DXGI_FORMAT f) {
         case DXGI_FORMAT_R16_FLOAT: return VK_FORMAT_R16_SFLOAT;
         case DXGI_FORMAT_R16G16_FLOAT: return VK_FORMAT_R16G16_SFLOAT;
         case DXGI_FORMAT_R16G16B16A16_FLOAT: return VK_FORMAT_R16G16B16A16_SFLOAT;
+        case DXGI_FORMAT_R16G16B16A16_UNORM: return VK_FORMAT_R16G16B16A16_UNORM;
         case DXGI_FORMAT_R11G11B10_FLOAT: return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
         case DXGI_FORMAT_BC1_UNORM: return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
         case DXGI_FORMAT_BC2_UNORM: return VK_FORMAT_BC2_UNORM_BLOCK;
@@ -698,6 +699,7 @@ private:
     void ClearWhole(Image& img, bool depth);
     void ReleaseTargets();
     uint32_t Samples(uint32_t want) const;
+    bool Renderable(VkFormat f) const;
     void MarkDrawn(Target& t);
     void UpdateTargetUsed(uint32_t data);
     bool TargetStale(uint32_t data) const;
@@ -2189,6 +2191,7 @@ bool VulkanBackend::CreateTargetResource(Target& t, const Surface& s) {
     // the scene, its depth and the colour surfaces drawn with that depth; the title's own maps stay as they are
     uint32_t samples = t.gw == guest_w_ && t.gh == guest_h_ ? msaa_ : 1;
     if (hooks_) hooks_->MakeTarget(s, t.depth, t.gw, t.gh, sc, samples, t.fmt);
+    if (!t.depth && t.fmt != kBgra && !Renderable(Vk(t.fmt))) t.fmt = kBgra;
     t.w = std::max(1u, uint32_t(std::lround(t.gw * sc)));
     t.h = std::max(1u, uint32_t(std::lround(t.gh * sc)));
     ImageDesc d{t.depth ? kDepthVk : Vk(t.fmt), t.w, t.h, t.depth ? kDepthUsage : kColorUsage};
@@ -2233,6 +2236,16 @@ uint32_t VulkanBackend::Samples(uint32_t want) const {
     while (n > 1 && !(counts & n)) n /= 2;
     LOGR("MSAA: %ux (asked %u)", n, want);
     return n;
+}
+
+// the device draws into it, blends there and filters what it reads of it; Vulkan leaves that open for 16 bit unorm
+bool VulkanBackend::Renderable(VkFormat f) const {
+    constexpr VkFormatFeatureFlags need = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+                                          VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
+                                          VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    VkFormatProperties fp;
+    vkGetPhysicalDeviceFormatProperties(physical_, f, &fp);
+    return (fp.optimalTilingFeatures & need) == need;
 }
 
 void VulkanBackend::MarkDrawn(Target& t) {
@@ -2997,6 +3010,7 @@ void VulkanBackend::SetViewportScissor(const State& s, uint32_t gw) {
 void VulkanBackend::SetBlendFactorStencilRef(const State& s, uint32_t ref) {
     float bf[4];
     Color(SimpleState(s, kMBlendColor), bf);
+    if (hooks_) hooks_->BlendFactor(bf);
     vkCmdSetBlendConstants(Cmd(), bf);
     vkCmdSetStencilReference(Cmd(), VK_STENCIL_FACE_FRONT_AND_BACK, ref);
 }
@@ -3390,8 +3404,8 @@ void VulkanBackend::Copy(const Surface& src, const Surface& dst, uint32_t count,
     CopyList l{.count = count, .src_rects = src_rects, .dst_points = dst_points, .kx = src_kx, .ky = src_ky};
     Image* from = Flat(*src_t);
     if (!from) return;
-    if (src_t->fmt != dst_t->fmt || dst_t->img.samples > 1 || src_kx != 1 || src_ky != 1) {
-        // formats or scales differ, or every sample has to be written: drawn across
+    if (src_t->fmt != dst_t->fmt || dst_t->range != 1 || dst_t->img.samples > 1 || src_kx != 1 || src_ky != 1) {
+        // formats, ranges or scales differ, or every sample has to be written: drawn across
         CopyByDraw(*src_t, *from, *dst_t, l);
         return;
     }

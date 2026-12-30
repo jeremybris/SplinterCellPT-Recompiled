@@ -243,7 +243,7 @@ bool HideCursor() {
     last = at;
     if (!panel::IsOpen()) {
         moved = 0;
-        return true;
+        return !kGame.cursor || !kGame.cursor();  // a menu of the game that takes the mouse shows it
     }
     if (!still) moved = GetTickCount64();
     return !moved || GetTickCount64() - moved > kCursorRestMs;

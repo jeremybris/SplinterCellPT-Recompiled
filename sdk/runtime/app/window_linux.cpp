@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cwchar>
 #include <future>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <string>
@@ -45,6 +46,7 @@ std::mutex g_monitors_lock;
 std::vector<Monitor> g_monitors;
 std::map<std::string, std::vector<Mode>> g_modes;  // by Monitor::device
 std::atomic<bool> g_held[256];  // by Windows virtual-key code
+std::atomic<uint16_t> g_characters[0x200];  // by scan code, KeyCharacter
 
 std::string g_monitor;        // main thread: the monitor setting the window was last placed by
 MouseLook g_look{};           // main thread
@@ -251,8 +253,80 @@ int VirtualKey(SDL_Keycode key, SDL_Scancode code) {
         case SDL_SCANCODE_BACKSLASH: return 0xDC;
         case SDL_SCANCODE_RIGHTBRACKET: return 0xDD;
         case SDL_SCANCODE_APOSTROPHE: return 0xDE;
+        case SDL_SCANCODE_NONUSBACKSLASH: return 0xE2;
         default: return 0;
     }
+}
+
+// the key's scan code as Windows has it, 0x100 more for the second key of a code; 0 for a key the table leaves out
+int ScanCode(SDL_Scancode code) {
+    static constexpr uint16_t kCodes[] = {
+        0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32, 0x31, 0x18, 0x19, 0x10, 0x13,  // A to R
+        0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C,                                                              // S to Z
+        0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B,           // 1 to 0
+        0x1C, 0x01, 0x0E, 0x0F, 0x39, 0x0C, 0x0D, 0x1A, 0x1B, 0x2B, 0x2B,     // Enter, Escape, Backspace, Tab, Space - = [ ] \ #
+        0x27, 0x28, 0x29, 0x33, 0x34, 0x35, 0x3A,                             // ; ' ` , . / Caps Lock
+        0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42, 0x43, 0x44, 0x57, 0x58,  // F1 to F12
+        0x137, 0x46, 0x45, 0x152, 0x147, 0x149, 0x153, 0x14F, 0x151,          // Print, Scroll Lock, Pause, Insert to Page Down
+        0x14D, 0x14B, 0x150, 0x148,                                           // right, left, down, up
+        0x145, 0x135, 0x37, 0x4A, 0x4E, 0x11C,                                // Num Lock, the numeric pad's / * - + Enter
+        0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49, 0x52, 0x53,     // its 1 to 9, 0, point
+        0x56, 0x15D};                                                         // beside the left Shift, Menu
+    static_assert(std::size(kCodes) == SDL_SCANCODE_APPLICATION - SDL_SCANCODE_A + 1);
+    // the left ones, then the right: Ctrl, Shift, Alt, the desktop's
+    static constexpr uint16_t kModifiers[] = {0x1D, 0x2A, 0x38, 0x15B, 0x11D, 0x36, 0x138, 0x15C};
+    if (code >= SDL_SCANCODE_A && code <= SDL_SCANCODE_APPLICATION) return kCodes[code - SDL_SCANCODE_A];
+    return code >= SDL_SCANCODE_LCTRL && code <= SDL_SCANCODE_RGUI ? kModifiers[code - SDL_SCANCODE_LCTRL] : 0;
+}
+
+// main thread, at the start and when the layout changes: what stands on each key. A digit counts where the plain key
+// gives another character, as on a French keyboard.
+void ReadCharacters() {
+    for (int i = SDL_SCANCODE_A; i <= SDL_SCANCODE_APPLICATION; i++) {
+        const SDL_Scancode code = SDL_Scancode(i);
+        if (code == SDL_SCANCODE_NONUSHASH) continue;  // SDL gives this key as BACKSLASH, and the two share a scan code
+        const SDL_Keycode plain = SDL_GetKeyFromScancode(code, SDL_KMOD_NONE, false);
+        const SDL_Keycode shifted = SDL_GetKeyFromScancode(code, SDL_KMOD_SHIFT, false);
+        const bool letter = plain >= SDLK_A && plain <= SDLK_Z;
+        const SDL_Keycode shown = letter || (shifted >= SDLK_0 && shifted <= SDLK_9) ? shifted : plain;
+        g_characters[ScanCode(code)] = shown < 0x10000 ? uint16_t(shown) : 0;
+    }
+}
+
+// The messages the game gets besides kMsgKeyDown, kMsgKeyUp and kMsgClose, all as Windows has them: typed characters,
+// the mouse with its place in the window in pixels, the wheel, the window's size and focus.
+enum : uint32_t {
+    kMsgSize = 0x0005, kMsgSetFocus = 0x0007, kMsgKillFocus = 0x0008, kMsgChar = 0x0102, kMsgSysKeyDown = 0x0104,
+    kMsgSysKeyUp = 0x0105, kMsgMouseMove = 0x0200, kMsgLeftDown = 0x0201, kMsgRightDown = 0x0204, kMsgMiddleDown = 0x0207,
+    kMsgMouseWheel = 0x020A, kMsgXDown = 0x020B, kMsgMouseLeave = 0x02A3
+};
+
+bool Tell(uint32_t msg, uintptr_t wp = 0, intptr_t lp = 0) {
+    intptr_t result = 0;
+    return kGame.message && kGame.message(g_window.load(), msg, wp, lp, &result);
+}
+
+intptr_t Pair(int x, int y) { return intptr_t(uint32_t(uint16_t(x)) | uint32_t(uint16_t(y)) << 16); }
+
+intptr_t Place(float x, float y) {
+    float density = SDL_GetWindowPixelDensity(g_window.load());
+    if (density <= 0) density = 1.0f;
+    return Pair(int(x * density), int(y * density));
+}
+
+void TellSize() {
+    int w = 0, h = 0;
+    if (SDL_GetWindowSizeInPixels(g_window.load(), &w, &h)) Tell(kMsgSize, 0, Pair(w, h));
+}
+
+// the character a key press types, as WM_CHAR; without SDL's text input, which is ImGui's to switch
+void Type(const SDL_KeyboardEvent& e, intptr_t lp) {
+    if (e.mod & SDL_KMOD_CTRL) return;
+    SDL_Keycode c = SDL_GetKeyFromScancode(e.scancode, e.mod, false);
+    if (e.scancode == SDL_SCANCODE_KP_ENTER) c = SDLK_RETURN;
+    if (e.scancode >= SDL_SCANCODE_KP_1 && e.scancode <= SDL_SCANCODE_KP_0 && (e.mod & SDL_KMOD_NUM))
+        c = SDL_Keycode(SDLK_0 + (e.scancode - SDL_SCANCODE_KP_1 + 1) % 10);
+    if (c && c < 0x10000) Tell(kMsgChar, c, lp);
 }
 
 void ReleaseKeys() {
@@ -270,29 +344,46 @@ void Key(const SDL_KeyboardEvent& e) {
         vk = 0x10 + (vk - 0xA0) / 2;
         g_held[vk] = g_held[left] || g_held[left + 1];
     }
-    // with Alt held, and for Alt itself, Windows sends WM_SYSKEYDOWN, which no one here reads
-    if ((e.mod & SDL_KMOD_ALT) || vk == 0x12) return;
-    intptr_t lp = e.repeat ? intptr_t(1) << 30 : 0;
-    SDL_Window* window = g_window.load();
-    if (intptr_t result = 0; kGame.message && kGame.message(window, e.down ? kMsgKeyDown : kMsgKeyUp, uintptr_t(vk), lp, &result))
-        return;
-    if (e.down && !e.repeat) HostKeyDown(vk);
+    // the scan code from bit 16, bit 24 for the second key of a code
+    const int scan = ScanCode(e.scancode);
+    intptr_t lp = intptr_t(scan & 0xFF) << 16 | intptr_t(scan >> 8) << 24 | (e.repeat ? intptr_t(1) << 30 : 0);
+    // with Alt held, and for Alt itself, Windows sends WM_SYSKEYDOWN
+    const bool alt = (e.mod & SDL_KMOD_ALT) || vk == 0x12;
+    const uint32_t msg = alt ? (e.down ? kMsgSysKeyDown : kMsgSysKeyUp) : (e.down ? kMsgKeyDown : kMsgKeyUp);
+    if (Tell(msg, uintptr_t(vk), lp) || alt || !e.down) return;
+    Type(e, lp);
+    if (!e.repeat) HostKeyDown(vk);
 }
 
-// a mouse button by its Windows code: left 1, right 2, middle 4
+// a mouse button, kept by its Windows code
 void Button(const SDL_MouseButtonEvent& e) {
-    int vk = e.button == SDL_BUTTON_LEFT ? 1 : e.button == SDL_BUTTON_RIGHT ? 2 : e.button == SDL_BUTTON_MIDDLE ? 4 : 0;
-    if (vk) g_held[vk] = e.down;
+    struct Known {
+        int button, vk;
+        uint32_t down;  // the message, that of letting go is the next
+        uintptr_t wp;
+    };
+    static constexpr Known kKnown[] = {{SDL_BUTTON_LEFT, 1, kMsgLeftDown, 0},
+                                       {SDL_BUTTON_RIGHT, 2, kMsgRightDown, 0},
+                                       {SDL_BUTTON_MIDDLE, 4, kMsgMiddleDown, 0},
+                                       {SDL_BUTTON_X1, 5, kMsgXDown, 1 << 16},
+                                       {SDL_BUTTON_X2, 6, kMsgXDown, 2 << 16}};
+    for (const Known& k : kKnown) {
+        if (k.button != e.button) continue;
+        g_held[k.vk] = e.down;
+        Tell(e.down ? k.down : k.down + 1, k.wp, Place(e.x, e.y));
+    }
 }
 
-// The mouse cursor over the game when it fills the screen: hidden, but for the settings panel, which the mouse works
-// too. There it shows as the mouse moves and goes again once it rests.
+// The mouse cursor over the game when it fills the screen: hidden, but for a menu of the game that takes it
+// (GameInfo::cursor) and for the settings panel, which the mouse works too. There it shows as the mouse moves and goes
+// again once it rests.
 constexpr uint64_t kCursorRestMs = 2500;
 uint64_t g_mouse_moved = 0;
 
 bool HideCursor() {
     if (Get().display_mode == DisplayMode::Windowed || !g_focus) return false;
-    return !panel::IsOpen() || !g_mouse_moved || SDL_GetTicks() - g_mouse_moved > kCursorRestMs;
+    if (!panel::IsOpen()) return !kGame.cursor || !kGame.cursor();
+    return !g_mouse_moved || SDL_GetTicks() - g_mouse_moved > kCursorRestMs;
 }
 
 // several times a second, and as the mouse moves
@@ -337,13 +428,25 @@ void Event(const SDL_Event& e) {
         case SDL_EVENT_MOUSE_MOTION:
             if (e.motion.windowID != g_window_id) return;
             if (g_looking) g_look.motion(e.motion.xrel, e.motion.yrel);
+            else Tell(kMsgMouseMove, 0, Place(e.motion.x, e.motion.y));
             g_mouse_moved = SDL_GetTicks();
             FollowMouse();
+            return;
+        case SDL_EVENT_MOUSE_WHEEL:
+            // a notch is 120, a touchpad gives parts of one
+            if (e.wheel.windowID == g_window_id) Tell(kMsgMouseWheel, uintptr_t(Pair(0, int(std::lround(e.wheel.y * 120)))));
+            return;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            if (e.window.windowID == g_window_id) Tell(kMsgMouseLeave);
+            return;
+        case SDL_EVENT_KEYMAP_CHANGED:
+            ReadCharacters();
             return;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
             if (e.window.windowID != g_window_id) return;
             g_focus = true;
             g_background = false;
+            Tell(kMsgSetFocus);
             FollowMouse();
             return;
         case SDL_EVENT_WINDOW_MINIMIZED:
@@ -359,6 +462,7 @@ void Event(const SDL_Event& e) {
             g_focus = false;
             g_background = true;
             ReleaseKeys();
+            Tell(kMsgKillFocus);
             FollowMouse();
             return;
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
@@ -369,6 +473,7 @@ void Event(const SDL_Event& e) {
         case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
         case SDL_EVENT_DISPLAY_CONTENT_SCALE_CHANGED:
             ReadDisplay();
+            TellSize();
             return;
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             if (e.window.windowID != g_window_id) return;
@@ -432,6 +537,7 @@ bool CreateGameWindow(bool show) {
     }
     g_window_id = SDL_GetWindowID(window);
     g_window = window;
+    ReadCharacters();
     // relaunched: the previous instance's window (kernel::Relaunch), so this one opens on the same monitor, where
     // the desktop tells a window its place (X11; Wayland keeps it to itself)
     int left, top, right, bottom;
@@ -441,6 +547,7 @@ bool CreateGameWindow(bool show) {
         g_monitor = Get().monitor;
     }
     ApplyNow();
+    TellSize();
     // A hidden window's frames go nowhere on Wayland and its presents may wait for ever, which the handover's wait
     // for the first frames would not survive: there the window is up from the start.
     const char* driver = SDL_GetCurrentVideoDriver();
@@ -497,6 +604,10 @@ void Quit() {
 }
 
 bool KeyHeld(int windows_vk) { return windows_vk >= 0 && windows_vk < 256 && g_focus && g_held[windows_vk]; }
+
+// any thread: the character on the key with this scan code of Windows' (0x100 more for the second key of a code), on the
+// player's layout; 0 for none
+char32_t KeyCharacter(int code) { return code >= 0 && code < 0x200 ? g_characters[code].load() : 0; }
 
 bool WindowInBackground() { return g_background; }
 

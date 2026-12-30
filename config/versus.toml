@@ -344,3 +344,206 @@ call = "ScptMenuPage"
 at = 0x14A8F2
 call = "ScptMenuKey"
 on_true = 0x14AA0E
+
+# The HUD's own cameras, on entry of their maker
+[[hook]]
+at = 0x11F9B0
+call = "ScptCamera"
+
+# The HUD's parts, for the edge of a wide view each belongs to. On entry; at a point where the function goes on with
+# something else; and after the return
+[[hook]]
+at = 0x10F990  # the spy's
+call = "ScptHudSpot"
+
+[[hook]]
+at = 0x15F07A
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x10F1F0  # its gadgets
+call = "ScptHudSpot"
+
+[[hook]]
+at = 0x10F5FE  # the name of the one just chosen
+call = "ScptHudNowMiddle"
+
+[[hook]]
+at = 0x10FD15
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x110520  # the mercenary's
+call = "ScptHudSpot"
+
+[[hook]]
+at = 0x15AC5F
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x10FD80  # its gadgets
+call = "ScptHudSpot"
+
+[[hook]]
+at = 0x11004C  # the name of the one just chosen
+call = "ScptHudNowMiddle"
+
+[[hook]]
+at = 0x1103B9
+call = "ScptHudNowSpot"
+
+[[hook]]
+at = 0x1108FF
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x10C630  # the choice of gadgets opens or closes, in both
+call = "ScptHudMiddle"
+
+[[hook]]
+at = 0x10FCFE
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x110774
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x15F39E  # an invitation, at the call that draws it: the spy's
+call = "ScptHudSpot"
+
+[[hook]]
+at = 0x15F3A3
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x15AF8E  # the mercenary's
+call = "ScptHudSpot"
+
+[[hook]]
+at = 0x15AF93
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x15D270  # radar
+call = "ScptHudSpot"
+
+[[hook]]
+at = 0x15D41B
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x15D671
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x1AA810  # time left
+call = "ScptHudSpot"
+
+[[hook]]
+at = 0x1ACF40
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x1AB140  # countdowns
+call = "ScptHudSpot"
+
+[[hook]]
+at = 0x1ACF4C
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x1AC390  # messages one below the other
+call = "ScptHudLeft"
+
+[[hook]]
+at = 0x1AC9DC  # the one at the crosshair
+call = "ScptHudNowMiddle"
+
+[[hook]]
+at = 0x1ACF58
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x1ABC80
+call = "ScptHudMessage"
+
+[[hook]]
+at = 0x1ACF64
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x1AA980
+call = "ScptHudMine"
+
+[[hook]]
+at = 0x1ACF8D
+call = "ScptHudDone"
+
+[[hook]]
+at = 0x1AAB10  # interactions
+call = "ScptHudSpot"
+
+[[hook]]
+at = 0x1ACFAD
+call = "ScptHudDone"
+
+[[hook]]
+at = 0xDB900
+call = "ScptHudText"
+
+[[hook]]
+at = 0xDB9FD
+call = "ScptHudHint"
+
+[[hook]]
+at = 0xDBA50
+call = "ScptHudDone"
+
+# the player's scene and sky are drawn, light shafts and translucent surfaces are next: ambient occlusion
+[[hook]]
+at = 0x13425D
+call = "ScptOcclusion"
+
+# a light's shadow map is about to be drawn into, eax the colour surface, esi the depth surface
+[[hook]]
+at = 0x6688F
+call = "ScptShadowTargets"
+
+# keyboard and mouse (src/versus/controls.cpp): the game reads its controllers, ecx the viewport, on entry
+[[hook]]
+at = 0x1C1F10
+call = "ScptPoll"
+
+# a script's tile is about to be drawn, eax its material, edi the canvas, esi the script's frame: with the keyboard not
+# the pictures of the buttons in a menu page's bottom line
+[[hook]]
+at = 0xD969E
+call = "ScptMenuPicture"
+on_true = 0xD96E9
+
+# The canvas's functions for text, on entry: with the keyboard the keys stand for a controller's buttons.
+# measure
+[[hook]]
+at = 0xD71D0
+call = "ScptTextAt18"
+
+# wrap to lines: tutorials, labels, scrolled texts
+[[hook]]
+at = 0xD8240
+call = "ScptTextAt4"
+
+# measure and draw for scripts, StrLen and DrawText
+[[hook]]
+at = 0xD8750
+call = "ScptTextAt20"
+
+# DrawTextTRC
+[[hook]]
+at = 0xDACA0
+call = "ScptTextAt20"
+
+# a line in a box, DrawTextJustified and the menus' labels
+[[hook]]
+at = 0xDB6E0
+call = "ScptTextAt1C"

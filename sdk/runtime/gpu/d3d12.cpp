@@ -860,7 +860,8 @@ uint32_t D3D12Backend::Samples(uint32_t want) {
         return SUCCEEDED(dev_->CheckFeatureSupport(D3D12_FEATURE_MULTISAMPLE_QUALITY_LEVELS, &q, sizeof(q))) &&
                q.NumQualityLevels;
     };
-    while (n > 1 && !(has(kBgra) && has(kDepthFormat))) n--;
+    // the last is what the hooks may ask for in place of the first
+    while (n > 1 && !(has(kBgra) && has(kDepthFormat) && has(DXGI_FORMAT_R16G16B16A16_UNORM))) n--;
     LOGR("MSAA: %ux (asked %u)", n, want);
     return n;
 }
@@ -2495,6 +2496,7 @@ void D3D12Backend::SetViewportScissor(const State& s, uint32_t gw) {
 void D3D12Backend::SetBlendFactorStencilRef(const State& s, uint32_t ref) {
     float bf[4];
     BlendFactorColor(s, bf);
+    if (hooks_) hooks_->BlendFactor(bf);
     if (binds_.output && !std::memcmp(bf, binds_.blend, sizeof(bf)) && ref == binds_.stencil) return;
     cl_->OMSetBlendFactor(bf);
     cl_->OMSetStencilRef(ref);
@@ -2917,8 +2919,8 @@ void D3D12Backend::Copy(const Surface& src, const Surface& dst, uint32_t count, 
     CopyList l{.count = count, .src_rects = src_rects, .dst_points = dst_points, .kx = src_kx, .ky = src_ky};
     Readable r = ReadableResource(*src_t);
     if (!r.res) return;
-    if (src_t->fmt != dst_t->fmt || dst_t->samples > 1 || src_kx != 1 || src_ky != 1) {
-        // formats or scales differ, or every sample has to be written: drawn across
+    if (src_t->fmt != dst_t->fmt || dst_t->range != 1 || dst_t->samples > 1 || src_kx != 1 || src_ky != 1) {
+        // formats, ranges or scales differ, or every sample has to be written: drawn across
         CopyByDraw(*src_t, r.res, *r.state, *dst_t, l);
         return;
     }

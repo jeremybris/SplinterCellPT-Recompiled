@@ -1092,7 +1092,8 @@ uint32_t D3D11Backend::Samples(uint32_t want) {
         UINT levels = 0;
         return SUCCEEDED(dev_->CheckMultisampleQualityLevels(f, n, &levels)) && levels;
     };
-    while (n > 1 && !(has(kBgra) && has(kDepthFormat))) n--;
+    // the last is what the hooks may ask for in place of the first
+    while (n > 1 && !(has(kBgra) && has(kDepthFormat) && has(DXGI_FORMAT_R16G16B16A16_UNORM))) n--;
     LOGR("MSAA: %ux (asked %u)", n, want);
     return n;
 }
@@ -1703,6 +1704,7 @@ void D3D11Backend::ApplyStates(const State& s, const PsoKey& k, uint32_t stencil
     const States& st = EnsureStates(k);
     float factor[4];
     BlendFactorColor(s, factor);
+    if (hooks_) hooks_->BlendFactor(factor);
     ctx_->OMSetBlendState(st.blend.Get(), factor, 0xFFFFFFFF);
     ctx_->OMSetDepthStencilState(st.depth.Get(), stencil_ref);
     ctx_->RSSetState(st.raster.Get());
@@ -2228,8 +2230,8 @@ void D3D11Backend::Copy(const Surface& src, const Surface& dst, uint32_t count, 
     CopyList l{.count = count, .src_rects = src_rects, .dst_points = dst_points, .kx = src_kx, .ky = src_ky};
     ID3D11ShaderResourceView* from = Flat(*src_t);
     if (!from) return;
-    if (src_t->fmt != dst_t->fmt || dst_t->samples > 1 || src_kx != 1 || src_ky != 1) {
-        // formats or scales differ, or every sample has to be written: drawn across
+    if (src_t->fmt != dst_t->fmt || dst_t->range != 1 || dst_t->samples > 1 || src_kx != 1 || src_ky != 1) {
+        // formats, ranges or scales differ, or every sample has to be written: drawn across
         CopyByDraw(*src_t, from, *dst_t, l);
         return;
     }

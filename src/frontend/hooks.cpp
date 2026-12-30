@@ -3,8 +3,16 @@
 #include <cstring>
 #include <utility>
 
+#include "common/keys.h"
 #include "common/port.h"
+#include "common/shadows.h"
 #include "xdk/hle.h"
+
+const port::Program port::kProgram = port::Program::kFrontEnd;
+
+// no scene, so no shadow maps
+bool port::IsShadowDepth(const gpu::Surface&, uint32_t, uint32_t) { return false; }
+bool port::IsShadowColour(const gpu::Surface&) { return false; }
 
 // ---- Startup -------------------------------------------------------------------------------------------------------
 // The XAPI's look at the DVD drive: it asks for the pressed disc's signed control data, which no PC drive or disc image
@@ -51,10 +59,58 @@ static uint32_t Page(X86Context& ctx, const char* wanted) {
 // which follows fCurrentTime here, so they never pass. This is the native function that draws the title's picture,
 // called from the page's Paint.
 void ScptTitlePicture(X86Context& ctx, uint8_t*) {
-    if (!port::skip_intro) return;
     constexpr uint32_t kLastAttractTime = 0xA2C, kCurrentTime = 0xA30;
-    if (const uint32_t page = Page(ctx, "PandoraPressStartMenu"))
-        kernel::G<float>(page + kLastAttractTime) = kernel::G<float>(page + kCurrentTime);
+    const uint32_t page = Page(ctx, "PandoraPressStartMenu");
+    if (!page) return;
+    keys::SetMode(keys::Mode::kMenu);
+    keys::WantStart();
+    if (port::skip_intro) kernel::G<float>(page + kLastAttractTime) = kernel::G<float>(page + kCurrentTime);
+}
+
+// ---- The mouse on the main menu ------------------------------------------------------------------------------------
+// Three pictures stand beside each other, one of them has the focus. It goes to the one under the cursor by presses of
+// left and right, which the page does itself; a click chooses that one. The places are the page's, on the 640x480 picture.
+static void MenuMouse(uint32_t page, bool active) {
+    using Clock = std::chrono::steady_clock;
+    constexpr uint32_t kFocused = 0x18C, kButtons[] = {0xA68, 0xA64, 0xA6C};  // Multiplayer, Single Player, Credits
+    constexpr uint16_t kPadLeft = 4, kPadRight = 8;
+    constexpr int kNone = -1, kA = 0, kB = 1;
+    static int wanted = kNone;    // the picture the focus still has to reach
+    static bool choose = false;   // and is chosen there
+    static Clock::time_point last, step;
+    keys::SetMode(keys::Mode::kMenu);
+    const bool moved = keys::PointerMoved(), clicked = keys::Clicked(), right_clicked = keys::RightClicked();
+    const Clock::time_point time = Clock::now();
+    const bool opened = time - last > std::chrono::milliseconds(300);  // no ticks came: what was clicked was for another page
+    last = time;
+    if (!active || opened) {
+        wanted = kNone;
+        choose = false;
+        return;
+    }
+    if (right_clicked) keys::Tap(0, kB);
+    float x, y;
+    if ((moved || clicked) && !choose && keys::Pointer(x, y)) {
+        auto in = [&](float left, float top, float right, float bottom) { return x >= left && x < right && y >= top && y < bottom; };
+        const int over = in(88, 214, 216, 390) ? 0 : in(255, 214, 384, 390) ? 1 : in(424, 214, 552, 390) ? 2 : kNone;
+        if (moved || over != kNone) wanted = over;
+        choose = clicked && over != kNone;
+        if (clicked && in(460, 416, 554, 440)) keys::Tap(0, kA);
+        if (clicked && in(84, 416, 300, 440)) keys::Tap(0, kB);
+    }
+    if (wanted == kNone || time < step) return;
+    const uint32_t focused = kernel::G<uint32_t>(page + kFocused);
+    int now = 0;
+    while (now < 3 && kernel::G<uint32_t>(page + kButtons[now]) != focused) now++;
+    if (now == 3) return;
+    if (now != wanted) {
+        keys::Tap(now > wanted ? kPadLeft : kPadRight, -1);
+        step = time + std::chrono::milliseconds(200);  // the page has moved the focus by then
+        return;
+    }
+    if (choose) keys::Tap(0, kA);
+    wanted = kNone;
+    choose = false;
 }
 
 // ---- Quit Game on the main menu --------------------------------------------------------------------------------------
@@ -69,6 +125,7 @@ static void QuitButton(uint32_t page) {
     static bool held = true;
     const uint32_t controller = field(page, kController);
     if (!controller) return;  // made, but not open yet
+    MenuMouse(page, field(controller, kActivePage) == page);
 
     // there are no ticks while another page is open: the B that closed it is not one for this page
     using Clock = std::chrono::steady_clock;

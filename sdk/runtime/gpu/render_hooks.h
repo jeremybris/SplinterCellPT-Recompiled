@@ -72,7 +72,8 @@ inline uint32_t TexelBytes(DXGI_FORMAT f) {
         case DXGI_FORMAT_R8_UNORM: return 1;
         case DXGI_FORMAT_R8G8_UNORM:
         case DXGI_FORMAT_R16_FLOAT: return 2;
-        case DXGI_FORMAT_R16G16B16A16_FLOAT: return 8;
+        case DXGI_FORMAT_R16G16B16A16_FLOAT:
+        case DXGI_FORMAT_R16G16B16A16_UNORM: return 8;
         case DXGI_FORMAT_R32G32B32A32_FLOAT: return 16;
         default: return 4;
     }
@@ -143,6 +144,8 @@ public:
                          const std::vector<uint8_t>& /*px*/, uint32_t /*pitch*/, uint8_t& /*flags*/) {}
     // a draw's blend, depth, stencil and rasterizer states, with the console's values
     virtual void Pipeline(const State&, PsoKey&, uint32_t& /*stencil_ref*/) {}
+    // the constant colour a draw's blend may use, after Pipeline
+    virtual void BlendFactor(float (&)[4]) {}
     // a draw's constants, all filled in: the vertex registers as uploaded, then the rest; src_blend 1 without blending
     virtual void Constants(float (*/*vsc*/)[4], DrawConstants&, const TargetBase* /*rt*/, uint32_t /*src_blend*/) {}
     // a draw's viewport (x, y, width, height) and scissor, in pixels of the bound target
@@ -168,6 +171,9 @@ public:
 };
 
 inline std::unique_ptr<RenderHooks> g_render_hooks;
+
+// render thread: the title's frames presented, where RenderContext::Presents counts every picture shown
+inline uint64_t g_title_frames = 0;
 
 // from GameInfo::init
 inline void SetRenderHooks(std::unique_ptr<RenderHooks> h) {

@@ -224,6 +224,22 @@
       }
     },
     {
+      "id": "fov",
+      "label": "Field of view",
+      "group": "Display",
+      "help": "In degrees. 75 is the original.",
+      "slider": {
+        "key": "fov",
+        "min": 45,
+        "max": 140,
+        "step": 5,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "fov": "75"
+      }
+    },
+    {
       "id": "vsync",
       "label": "Vertical sync",
       "group": "Display",
@@ -480,6 +496,157 @@
       }
     },
     {
+      "id": "shadow_resolution",
+      "label": "Shadow resolution",
+      "group": "Graphics",
+      "help": "Automatic follows the render resolution. Console is the original.",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "shadow_resolution": "0"
+          }
+        },
+        {
+          "label": "Console",
+          "set": {
+            "shadow_resolution": "1"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "shadow_resolution": "2"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "shadow_resolution": "4"
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "shadow_resolution": "8"
+          }
+        }
+      ],
+      "defaults": {
+        "shadow_resolution": "0"
+      }
+    },
+    {
+      "id": "shadow_distance",
+      "label": "Shadow distance",
+      "group": "Graphics",
+      "help": "Campaign only: how far away lights still cast shadows. 1x is the original.",
+      "choices": [
+        {
+          "label": "1x",
+          "set": {
+            "shadow_distance": "1"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "shadow_distance": "2"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "shadow_distance": "4"
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "shadow_distance": "8"
+          }
+        }
+      ],
+      "defaults": {
+        "shadow_distance": "1"
+      }
+    },
+    {
+      "id": "shadow_filter",
+      "label": "Shadow filter",
+      "group": "Graphics",
+      "help": "Soft smooths the shadows' edges.",
+      "choices": [
+        {
+          "label": "Console",
+          "set": {
+            "shadow_filter": "0"
+          }
+        },
+        {
+          "label": "Soft",
+          "set": {
+            "shadow_filter": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "shadow_filter": "0"
+      }
+    },
+    {
+      "id": "ambient_occlusion",
+      "label": "Ambient occlusion",
+      "group": "Graphics",
+      "help": "Darkens corners and where things meet. Off is the original.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "ambient_occlusion": "0"
+          }
+        },
+        {
+          "label": "SSAO",
+          "set": {
+            "ambient_occlusion": "1"
+          }
+        },
+        {
+          "label": "GTAO",
+          "set": {
+            "ambient_occlusion": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "ambient_occlusion": "0"
+      }
+    },
+    {
+      "id": "shader_model",
+      "label": "Shader model",
+      "group": "Graphics",
+      "help": "3.0 adds light in high dynamic range. 1.1 is the original.",
+      "choices": [
+        {
+          "label": "1.1",
+          "set": {
+            "shader_model": "1"
+          }
+        },
+        {
+          "label": "3.0",
+          "set": {
+            "shader_model": "3"
+          }
+        }
+      ],
+      "defaults": {
+        "shader_model": "1"
+      }
+    },
+    {
       "id": "custom_textures",
       "label": "Texture packs",
       "group": "Graphics",
@@ -523,6 +690,29 @@
       ],
       "defaults": {
         "skip_intro": "true"
+      }
+    },
+    {
+      "id": "resume_checkpoint",
+      "label": "Start at last checkpoint",
+      "group": "Game",
+      "help": "Choosing a campaign profile goes on from the last checkpoint it reached. Off starts in the opening scene, as on the Xbox.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "resume_checkpoint": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "resume_checkpoint": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "resume_checkpoint": "true"
       }
     },
     {

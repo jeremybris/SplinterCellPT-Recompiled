@@ -45,6 +45,8 @@ struct GameInfo {
     // render thread: a 3x3 matrix on the shown frame's linear colour, false for none; null for the colour blind setting
     bool (*frame_colour)(float m[9]);
     uint32_t (*language)();  // the console's language, an XC_LANGUAGE id, null for English
+    // any thread: a menu of the game takes the mouse, so the cursor shows over it in full screen too; null for never
+    bool (*cursor)() = nullptr;
 };
 extern const GameInfo kGame;
 
