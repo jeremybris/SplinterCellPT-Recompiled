@@ -47,6 +47,9 @@ struct GameInfo {
     uint32_t (*language)();  // the console's language, an XC_LANGUAGE id, null for English
     // any thread: a menu of the game takes the mouse, so the cursor shows over it in full screen too; null for never
     bool (*cursor)() = nullptr;
+    // told in a box with an OK button when the player sets MAX FRAME RATE above 60, for a title whose simulation runs on
+    // the frame rate; null for none
+    const char* high_fps_warning = nullptr;
 };
 extern const GameInfo kGame;
 

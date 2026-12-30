@@ -266,7 +266,7 @@
       "id": "fps_cap",
       "label": "Frame rate",
       "group": "Display",
-      "help": "The most pictures shown a second.",
+      "help": "The most pictures shown a second. Going higher than 60 may break the physics and A.I.",
       "choices": [
         {
           "label": "30",

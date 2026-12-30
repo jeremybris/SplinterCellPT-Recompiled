@@ -209,4 +209,5 @@ const app::GameInfo app::kGame = {
     .rumble = Rumble,
     .frame_aspect = port::FrameAspect,
     .cursor = keys::Cursor,
+    .high_fps_warning = "Going higher than 60 f.p.s. may break the physics and A.I.",
 };

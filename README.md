@@ -33,6 +33,7 @@ The disc holds three programs, and so does the port. Start `SplinterCellPT.exe`;
 
 - **Display**: monitor, windowed or borderless or fullscreen, resolution, render resolution, V-Sync, HDR, colour blind modes.
 - **Widescreen**: Automatic, On or Off. The original is 4:3 only. In play the view shows more to the sides, and the HUD keeps its proportions and moves out to the corners. Menus and films stay 4:3.
+- **Max frame rate**: 60 by default. The game's physics and A.I. run on the frame rate, so going higher may break them; Recomp Settings says so when you do.
 - **Renderer**: DirectX 12, DirectX 11 or Vulkan.
 - **Field of view**, 45 to 140 degrees; 75 is the original. Aiming and scopes keep their own zoom.
 - **Shadow resolution**: Automatic follows the render resolution, Console is the original, 2x to 8x is sharper.

@@ -35,6 +35,7 @@ Colors g_colors;
 std::vector<Tab> g_tabs;
 std::vector<Rows> g_game_rows;
 const char* g_hint = "";
+std::atomic<bool> g_warning{false};  // GameInfo::high_fps_warning is up: nothing but its OK works
 
 // the settings page being read, and one of its rows stepped, in place of being drawn
 struct Reading {
@@ -285,6 +286,8 @@ void StepRenderer(Settings& s, int step) {
     s.renderer = kRenderers[i];
 }
 
+bool HighFps(uint32_t cap) { return cap > 60 || cap == 0 || cap == kFpsCapRefresh; }
+
 void Step(RowId id, int step, Settings& s) {
     if (bool* flag = ToggleFlag(s, id)) {
         *flag = !*flag;
@@ -295,10 +298,13 @@ void Step(RowId id, int step, Settings& s) {
             s.render_percent = uint32_t(StepRange(int(s.render_percent), kRenderMin, kRenderMax, kRenderStep, step));
             break;
         case RowId::ColourBlind: s.colour_blind = uint32_t(Wrap(int(s.colour_blind), step, 4)); break;
-        case RowId::MaxFps:
+        case RowId::MaxFps: {
+            const bool was_high = HighFps(s.fps_cap);
             do StepTable(kFpsCaps, s.fps_cap, step);
             while (!FpsCapAllowed(s.fps_cap));
+            if (kGame.high_fps_warning && !t_reading && !was_high && HighFps(s.fps_cap)) g_warning = true;
             break;
+        }
         case RowId::Msaa: StepTable(kMsaaValues, s.msaa, step); break;
         case RowId::Aniso: StepTable(kAnisoValues, s.aniso, step); break;
         case RowId::Renderer: StepRenderer(s, step); break;
@@ -509,6 +515,7 @@ const Tab* GameTab() { return g_page ? &g_tabs[size_t(g_page - 1)] : nullptr; }
 void DrawTabs() {
     int count = PageCount();
     int step = ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) - ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false);
+    if (g_warning) step = 0;
     if (step) g_page = Wrap(g_page, step, count);
     if (int asked = g_open_page.exchange(-1); asked >= 0) {
         step = 1;  // selects the tab below
@@ -586,6 +593,33 @@ void DrawTitle(const char* title) {
     ImGui::TextUnformatted(title);
 }
 
+void DrawWarning() {
+    constexpr const char* kId = "##warning";
+    if (!g_warning) return;
+    if (!ImGui::IsPopupOpen(kId)) ImGui::OpenPopup(kId);
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, g_colors.background);
+    ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, IM_COL32(0, 0, 0, 140));  // ImGui's own is a white veil
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                        ImGuiWindowFlags_AlwaysAutoResize;
+    if (ImGui::BeginPopupModal(kId, nullptr, kFlags)) {
+        const float em = ImGui::GetFontSize(), width = em * 8;
+        ImGui::TextUnformatted(kGame.high_fps_warning);
+        ImGui::Dummy(ImVec2(0, em * 0.5f));
+        ImGui::SetCursorPosX((ImGui::GetWindowWidth() - width) * 0.5f);
+        const bool appearing = ImGui::IsWindowAppearing();  // the key that opened it is not one for OK
+        const bool enter = !appearing && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) ||
+                                          ImGui::IsKeyPressed(ImGuiKey_Space, false));
+        if (appearing || ImGui::IsKeyReleased(ImGuiKey_Escape)) ImGui::SetKeyboardFocusHere();  // Escape takes the focus off it
+        if (ImGui::Button("OK", ImVec2(width, 0)) || enter) {
+            g_warning = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleColor(2);
+}
+
 void DrawPanel() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     float em = ImGui::GetFontSize();
@@ -611,6 +645,7 @@ void DrawPanel() {
         ImGui::EndChild();
         ImGui::Separator();
         DrawButtons();
+        DrawWarning();
     }
     ImGui::End();
     ImGui::PopStyleVar(4);
@@ -756,7 +791,7 @@ bool Message(void*, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
     }
     bool pressed = (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && !(lp & (1 << 30));  // bit 30: a held key's repeat
     if (!pressed || (wp != VK_F10 && !(wp == VK_ESCAPE && IsOpen()))) return false;
-    Toggle();
+    if (!g_warning) Toggle();
     *result = 0;
     return true;
 }
@@ -801,7 +836,7 @@ bool Steer(int port, const input::Pad& pad) {
     for (const Port& p : ports) all |= p.down;
     g_pad_held.store(all, std::memory_order_relaxed);
     if (pressed & kPadX) g_pad_apply = true;
-    if (pressed & kPadB) Toggle();
+    if ((pressed & kPadB) && !g_warning) Toggle();
     return open || me.swallow;
 }
 
