@@ -207,6 +207,8 @@ using port::Side;
 static uint32_t g_call = 0, g_return = 0;  // the canvas's function that runs: its esp on entry and the return address there
 static Side g_side = Side::kMiddle;
 static bool g_view = false;  // it draws a scope or a camera's picture, not the HUD
+static bool g_ring = false;  // it draws the ring one looks through: the rifle's scope, the optic cable, the binoculars
+static bool g_covering = false;  // Blacken's own tile, already in its place
 
 static bool IsA(uint32_t object, const char* name) {
     for (uint32_t type = Field(object, kClass); type; type = Field(type, kSuper))
@@ -239,19 +241,42 @@ void ScptCanvas(X86Context& ctx, uint8_t*) {
     const uint32_t object = Field(frame, 8);
     hud::g_side = hud::Of(object, Field(frame, 4));
     hud::g_view = object && hud::IsA(object, "EObjectHud");
+    hud::g_ring = hud::g_view && (Named(Field(frame, 4), "DrawGreenRing") || Named(Field(frame, 4), "DrawDoubleGreenRing"));
+}
+
+// A ring is four tiles, one in each corner of the 4:3 picture, black outside of the ring. Beside each the wide view would
+// show on: that part, from x1 to x2, is covered in black, with the outermost column of the tile, u, as its picture.
+static void Blacken(X86Context& ctx, float x1, float x2, float u) {
+    constexpr uint32_t kTile = 0xE0F60;
+    uint32_t tile[12];  // X1, Y1, X2, Y2, U1, V1, U2, V2, Z, material, colour, ?
+    for (uint32_t i = 0; i < 12; i++) tile[i] = kernel::G<uint32_t>(ctx.esp + 4 + i * 4);
+    const auto set = [&tile](int i, float value) { std::memcpy(&tile[i], &value, sizeof value); };
+    set(0, x1), set(2, x2), set(4, u), set(6, u);
+    tile[10] &= 0xFF000000;
+    hud::g_covering = true;
+    for (int i = 0; i < 3; i++) kernel::CallGuest(ctx, kTile, tile, 12);  // the cable's ring lets a little light through
+    hud::g_covering = false;
 }
 
 // The canvas's tile: X1, Y1, X2, Y2 in pixels of a canvas as wide as [this+18]. Text is drawn with it too. Over a wide
 // view each tile is squeezed towards the middle, or towards the edge its part of the HUD belongs to, which the wider
 // picture undoes. One across the whole width, a fade or a goggles' effect, still covers it all.
 void ScptTile(X86Context& ctx, uint8_t*) {
-    if (!port::WideFrame()) return;
+    if (hud::g_covering || !port::WideFrame()) return;
     const float width = float(kernel::G<int32_t>(ctx.ecx + 0x18));
     float& x1 = kernel::G<float>(ctx.esp + 4);
     float& x2 = kernel::G<float>(ctx.esp + 12);
     const bool within = hud::Within(ctx.esp);
     if (width < 640 || (x1 <= 1 && x2 >= width - 1 && !(within && hud::g_view))) return;  // a scope's compass is that wide too
+    const bool left = x1 <= 1, right = x2 >= width - 1;
     port::Squeeze(x1, x2, 0, width, within ? hud::g_side : port::Side::kMiddle);
+    if (!within || !hud::g_ring || left == right) return;
+    // a little under the ring's own tile, which is drawn next, so that no line shows between them
+    constexpr float kUnder = 1.0f;
+    const float u1 = kernel::G<float>(ctx.esp + 20), u2 = kernel::G<float>(ctx.esp + 28);
+    const float half = u2 > u1 ? 0.5f : -0.5f;  // of a texel: the middle of the column
+    if (left) Blacken(ctx, 0, x1 + kUnder, u1 + half);
+    else Blacken(ctx, x2 - kUnder, width, u2 - half);
 }
 
 // ---- Recomp Settings in the Options menu ---------------------------------------------------------------------------
