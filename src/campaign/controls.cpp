@@ -113,7 +113,7 @@ std::string String(uint32_t string) {
 
 // ---- The game's window and player --------------------------------------------------------------------------------------
 constexpr uint32_t kViewClient = 0x18, kViewPlayer = 0x34, kViewMenus = 0x5C, kClientEngine = 0x2C, kInputEvent = 0x80;
-constexpr uint32_t kActivePage = 0x5C, kFocused = 0xF8;  // of the menus' controller
+constexpr uint32_t kActivePage = 0x5C, kFocused = 0xF8, kMenusFlags = 0x2C, kMenusActive = 1;  // of the menus' controller
 
 constexpr uint32_t kLevelInfo = 0xB8, kLevelGameOver = 0xAB4;  // the map's settings, an actor
 constexpr uint32_t kLevel = 0xBC, kLevelMap = 0xB8, kGameOver = 2, kHealth = 0x3EC;
@@ -128,6 +128,10 @@ enum Key : uint32_t {
     kKeyY = 0xC8, kKeyB = 0xC9, kKeyA = 0xCA, kKeyX = 0xCB, kKeyUp = 0xD4, kKeyRight = 0xD5, kKeyDown = 0xD6, kKeyLeft = 0xD7
 };
 enum : uint16_t { kPadUp = 1, kPadDown = 2, kPadLeft = 4, kPadRight = 8 };  // for keys::Tap
+
+// The page of the menus the player is in, 0 for none. Closing all of them at once, as after a checkpoint is saved or
+// loaded, leaves the last one in its place: whether there are any is the controller's bActive.
+uint32_t PageOf(uint32_t menus) { return menus && (Field(menus, kMenusFlags) & kMenusActive) ? Field(menus, kActivePage) : 0; }
 
 // Presses and lets go of a button, as the game does itself when it reads the controller. The page may be gone after it.
 void Press(X86Context& ctx, uint32_t view, Key key) {
@@ -390,7 +394,7 @@ void Menu(X86Context& ctx, uint32_t view, uint32_t menus, uint32_t page) {
     keys::SetWalking(false, 0);
     keys::WantDigits(false);
     if (typing) Type(ctx, page);
-    auto same = [&] { return Field(menus, kActivePage) == page; };
+    auto same = [&] { return PageOf(menus) == page; };
     for (int notches = keys::TakeWheel(); notches && same(); notches += notches > 0 ? -1 : 1) Press(ctx, view, notches > 0 ? kKeyUp : kKeyDown);
     const bool moved = keys::PointerMoved(), clicked = keys::Clicked(), back = keys::RightClicked();
     if (!same()) return;
@@ -750,7 +754,7 @@ bool controls::Tick(X86Context&, uint32_t player, float step) {
 void ScptPoll(X86Context& ctx, uint8_t*) {
     if (G<uint32_t>(ctx.esp + 4) == 1) return;
     const uint32_t view = ctx.ecx, menus = Field(view, kViewMenus), player = Field(view, kViewPlayer);
-    if (const uint32_t page = menus ? Field(menus, kActivePage) : 0) return Menu(ctx, view, menus, page);
+    if (const uint32_t page = PageOf(menus)) return Menu(ctx, view, menus, page);
     if (player && Field(player, kPawn) && !controls::MenuMap()) return Play(ctx, player);
     keys::SetMode(keys::Mode::kMenu);
     keys::SetWalking(false, 0);
