@@ -73,6 +73,7 @@ bool ShaderStore::Find(uint64_t key, std::vector<uint8_t>& data) {
 void ShaderStore::Add(uint64_t key, const void* data, size_t size) {
     if (!size || size > kMaxRecord) return;
     std::lock_guard lock(lock_);
+    if (closed_) return;
     Load();
     auto bytes = static_cast<const uint8_t*>(data);
     if (!records_.try_emplace(key, bytes, bytes + size).second) return;
@@ -84,6 +85,11 @@ void ShaderStore::Add(uint64_t key, const void* data, size_t size) {
         std::fwrite(out.data(), out.size(), 1, f);
         std::fclose(f);
     }
+}
+
+void ShaderStore::Close() {
+    std::lock_guard lock(lock_);
+    closed_ = true;
 }
 
 std::vector<std::vector<uint8_t>> ShaderStore::All() {

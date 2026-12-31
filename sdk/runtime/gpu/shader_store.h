@@ -15,6 +15,7 @@ public:
     explicit ShaderStore(const char* name) : name_(name) {}
     bool Find(uint64_t key, std::vector<uint8_t>& data);
     void Add(uint64_t key, const void* data, size_t size);
+    void Close();  // nothing more is written: another process of the game takes the file over
     std::vector<std::vector<uint8_t>> All();
 
 private:
@@ -22,6 +23,7 @@ private:
     const char* name_;
     std::mutex lock_;
     bool loaded_ = false;
+    bool closed_ = false;
     std::unordered_map<uint64_t, std::vector<uint8_t>> records_;
 };
 
