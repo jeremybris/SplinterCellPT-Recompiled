@@ -137,9 +137,12 @@ void Read(List& l) {
     if (l.read) return;
     l.read = true;
     size_t bad = 0;
+    std::unordered_set<uint64_t> seen;
     for (const char* line : g_lines) {
         Entry e;
         if (!Parse(line, e)) { bad++; continue; }
+        e.fixed.types = 0;  // recorded before the light types left the shader
+        if (!seen.insert(Hash(&e, sizeof(e))).second) continue;
         l.waiting.push_back(e);
         if (uint64_t c = Join(e.combiners)) l.wanted.insert(c);
         if (uint64_t p = Join(e.program)) l.wanted_programs.insert(p);

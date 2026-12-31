@@ -220,11 +220,12 @@ void ApplyNow() {
         const RECT& a = mi.rcWork;
         SetWindowLongPtrW(g_hwnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | visible);
         SetWindowPos(g_hwnd, HWND_NOTOPMOST, a.left + (a.right - a.left - w) / 2, a.top + (a.bottom - a.top - h) / 2, w, h,
-                     SWP_FRAMECHANGED);
+                     SWP_FRAMECHANGED | (Quiet() ? SWP_NOACTIVATE : 0));
     } else {
         const RECT& m = mi.rcMonitor;
         SetWindowLongPtrW(g_hwnd, GWL_STYLE, WS_POPUP | visible);
-        SetWindowPos(g_hwnd, HWND_NOTOPMOST, m.left, m.top, m.right - m.left, m.bottom - m.top, SWP_FRAMECHANGED);
+        SetWindowPos(g_hwnd, HWND_NOTOPMOST, m.left, m.top, m.right - m.left, m.bottom - m.top,
+                     SWP_FRAMECHANGED | (Quiet() ? SWP_NOACTIVATE : 0));
     }
 }
 
@@ -306,8 +307,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case kOpenWindow:
             CloseSplash();
             if (wp) ApplyNow();
-            ShowWindow(hwnd, SW_SHOW);
-            SetForegroundWindow(hwnd);
+            ShowWindow(hwnd, Quiet() ? SW_SHOWNOACTIVATE : SW_SHOW);
+            if (!Quiet()) SetForegroundWindow(hwnd);
             return 0;
         case WM_CLOSE:
             DestroyWindow(hwnd);
@@ -697,7 +698,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         app::ApplyNow();
     } else if (!splash) {
         app::ApplyNow();
-        ShowWindow(app::g_hwnd, SW_SHOW);
+        ShowWindow(app::g_hwnd, app::Quiet() ? SW_SHOWNOACTIVATE : SW_SHOW);
     }
 
     IMGUI_CHECKVERSION();

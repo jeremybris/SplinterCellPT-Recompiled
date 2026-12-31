@@ -26,7 +26,7 @@ The disc holds three programs, and so does the port. Start `SplinterCellPT.exe`;
 - **F10** opens Recomp Settings anywhere.
 - Recomp Settings is in the game's own menus too: in the campaign, pause, then **Options**, **Video**, **Recomp Settings**; in Versus, **Y** on the **Options** page. The controller works it: d-pad to choose and change, X to apply a new display, B to go back.
 - **Quit Game** is at the bottom of the menus: **B** on the main menu, **Y** on the Single Player menu, the pause menu, the Multiplayer menu and the menu within a match. Press it twice; unsaved progress is lost.
-- The last checkpoint of each profile is kept, also when the game is closed and also when **Save Checkpoint?** is answered with NO. Choosing the profile in the campaign menu goes on from there, and a new checkpoint takes the old one's place. To play another mission, pause, then **Load Game**, **Levels**. The three saves of the game work as before
+- The last checkpoint of each profile is kept, also when the game is closed and also when **Save Checkpoint?** is answered with NO. Choosing the profile in the campaign menu goes on from there at once, without the **Load Game** page, and a new checkpoint takes the old one's place. To play another mission, pause, then **Load Game**, **Levels**. The three saves of the game work as before
 - Saves are in `hdd`, settings in `settings.toml` and logs in `logs`, all beside the exe. With [RecompLauncher](https://recomplauncher.com) they are in `recompdata`; it reads `recomplauncher.json` to ask for your copy, prepare the game and show the settings.
 
 ### Settings
@@ -44,7 +44,7 @@ The disc holds three programs, and so does the port. Start `SplinterCellPT.exe`;
 - **Texture replacement** and **texture dumping**: dumped textures go to `textures`, and `.dds` or `.png` images in `textures/replacement` are used in place of the game's own.
 - **Keyboard** is a page of its own, LB / RB or a click changes to it: two keys for each action, mouse sensitivity, also apart for aiming, and inversion.
 - **Skip intro videos**, on by default: leaves out the Ubisoft logo and the intro film of the title screen, both after START and when it is left alone, and the film before Versus. The story's films still play, and **Introduction** in the campaign menu shows the intro.
-- **Start at last checkpoint**, on by default: off, a profile starts in the opening scene, as on the Xbox. Checkpoints are kept either way
+- **Persistent checkpoints**, on by default: choosing a profile goes on from its last checkpoint, also after the game was closed. Off, a profile starts as on the Xbox: in the opening scene, in the first mission or with the **Load Game** page. Checkpoints are kept either way
 
 ### Keyboard and mouse
 

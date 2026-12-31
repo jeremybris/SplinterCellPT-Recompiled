@@ -11,7 +11,7 @@ void LogLook(const char* what, uint32_t object, uint32_t bytes);
 // the game's normal view. Game thread, before the player's tick, which then puts the view inside its limits.
 void Look(int32_t& pitch, int32_t& yaw, float view, float plain);
 
-extern bool resume_checkpoint;  // a campaign profile goes on from its last checkpoint, not from the opening scene
+extern bool resume_checkpoint;  // a campaign profile goes on from its last checkpoint, also after the game was closed
 extern bool skip_intro;  // leave out the logo and the intro films of the title screen and of Versus
 
 // The game knows only 4:3. A program that widens its camera says so for each view it draws; from then on for a moment

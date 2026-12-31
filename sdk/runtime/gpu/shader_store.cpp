@@ -14,7 +14,7 @@ namespace gpu {
 
 namespace {
 
-// changes with the compiler's settings or a record's layout: an older file is started over
+// changes with a record's layout, or when what an older file holds would be wrong: that file is started over
 constexpr char kMagic[8] = {'X', 'B', 'E', 'S', 'H', 'D', '0', '1'};
 constexpr uint32_t kMaxRecord = 16u << 20;
 

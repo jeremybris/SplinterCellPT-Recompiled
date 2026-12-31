@@ -113,8 +113,8 @@ bool OpenSplash() {
     DeleteDC(dc);
     ReleaseDC(nullptr, screen);
     // to the front once, without staying on top
-    SetWindowPos(g_splash, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-    SetWindowPos(g_splash, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    SetWindowPos(g_splash, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | (Quiet() ? SWP_NOACTIVATE : 0));
+    SetWindowPos(g_splash, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | (Quiet() ? SWP_NOACTIVATE : 0));
     g_until = std::chrono::steady_clock::now() + kMinimum;
     g_waiting = true;
     LOGI("splash: %s, %ux%u", path.string().c_str(), w, h);

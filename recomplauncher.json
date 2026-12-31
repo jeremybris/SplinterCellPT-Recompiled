@@ -694,9 +694,9 @@
     },
     {
       "id": "resume_checkpoint",
-      "label": "Start at last checkpoint",
+      "label": "Persistent checkpoints",
       "group": "Game",
-      "help": "Choosing a campaign profile goes on from the last checkpoint it reached. Off starts in the opening scene, as on the Xbox.",
+      "help": "Choosing a campaign profile goes on from the last checkpoint it reached, also after the game was closed. Off starts as on the Xbox.",
       "choices": [
         {
           "label": "On",

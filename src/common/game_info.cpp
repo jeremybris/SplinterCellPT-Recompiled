@@ -154,7 +154,7 @@ static void GameRows() {
 }
 
 static void CampaignRows() {
-    if (app::panel::OptionRow("START AT LAST CHECKPOINT", port::resume_checkpoint ? "ON" : "OFF")) {
+    if (app::panel::OptionRow("PERSISTENT CHECKPOINTS", port::resume_checkpoint ? "ON" : "OFF")) {
         port::resume_checkpoint = !port::resume_checkpoint;
         app::Save();
     }

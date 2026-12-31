@@ -54,6 +54,7 @@ $env:XBE_VERBOSE = if ($Verbose2) { '1' } else { '' }
 $env:SCPT_INPUT_SCRIPT = if ($Script) { (Resolve-Path $Script).Path } else { '' }
 $env:SCPT_INPUT_T0 = [string][DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()   # script times run on through the game's relaunches
 $env:XBE_CAPTURE_DIR = 'capture'
+$env:XBE_NO_ACTIVATE = if ($env:ACTIVATE) { '' } else { '1' }   # someone may be playing: the front is theirs
 $env:SCPT_LEVEL = $Level   # e.g. 1_3: starts in that level (src\game\hooks.cpp)
 Remove-Item $cap, (Join-Path $out 'logs'), (Join-Path $out 'CrashDumps') -Recurse -Force -ErrorAction SilentlyContinue
 $p = Start-Process -FilePath (Join-Path $out "$Exe.exe") -WorkingDirectory $out -PassThru

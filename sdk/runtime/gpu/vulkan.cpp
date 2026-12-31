@@ -2721,11 +2721,13 @@ VkPipeline VulkanBackend::EnsurePipeline(const PsoKey& k, bool wait) {
     }
     PerfScope perf_compile{g_perf.compile, true};
     g_perf.psos++;
+    HurryBuilds();
     return pipelines_[h] = CreatePipeline(k);
 }
 
 // the pipeline is in pipelines_, waited for with what the frame has left of kLinkWaitMax
 bool VulkanBackend::AwaitLink(uint64_t hash) {
+    HurryBuilds();
     PerfScope perf_compile{g_perf.compile, true};
     auto start = std::chrono::steady_clock::now();
     {

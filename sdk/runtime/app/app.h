@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <mutex>
 #include <string>
@@ -151,6 +152,10 @@ std::recursive_mutex& UiLock();
 // sleeps out the rest of the frame for the fps cap
 void Pace();
 uint32_t FramesPerTitleFrame();  // pictures to show for each: more than 1 where fps_cap is a multiple of GameInfo::max_fps
+inline bool Quiet() {  // XBE_NO_ACTIVATE: a test run, which must not take the front from what the player is doing
+    static const bool quiet = std::getenv("XBE_NO_ACTIVATE") != nullptr;
+    return quiet;
+}
 void WaitForFocus();  // the title's thread, before a present: pause_on_focus_loss
 
 }  // namespace app

@@ -1586,6 +1586,7 @@ void D3D11Backend::PostListedShaders() {
 
 // both are compiled, waited for with what the frame has left of kLinkWaitMax
 bool D3D11Backend::AwaitShaders(uint64_t vs, uint64_t ps) {
+    HurryBuilds();
     PerfScope perf_compile{g_perf.compile, true};
     auto start = std::chrono::steady_clock::now();
     auto deadline = start + (kLinkWaitMax - link_waited_);
@@ -1604,8 +1605,8 @@ const Program* D3D11Backend::EnsureProgram(const PsoKey& k, bool wait) {
     bool async = app::Get().async_shaders && !wait && !cap_.file;
     if (async && (!shaders_.Ready(k.vs) || !shaders_.Ready(k.ps))) {
         if (building_.insert(key).second) PostBuild([this, vh = k.vs, ph = k.ps] {
-            shaders_.Code(vh);
-            shaders_.Code(ph);
+            ID3DBlob *a, *b;
+            shaders_.Both(vh, ph, a, b);
         }, true);  // before those that only may be drawn
         if (!AwaitShaders(k.vs, k.ps)) {
             unfinished_ = true;
@@ -1616,6 +1617,7 @@ const Program* D3D11Backend::EnsureProgram(const PsoKey& k, bool wait) {
     g_perf.psos++;
     Program& p = programs_[key];
     ID3DBlob *vs, *ps;
+    HurryBuilds();
     shaders_.Both(k.vs, k.ps, vs, ps);
     if (!vs || !ps) return &p;
     ComPtr<ID3D11VertexShader>& v = vs_[k.vs];

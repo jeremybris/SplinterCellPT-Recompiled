@@ -36,6 +36,8 @@ void PostBuild(std::function<void()> job, bool first = false);
 // the same once no PostBuild job waits, on at most half of the build threads: what no draw has asked for yet, the
 // lowest rank first
 void PostAhead(std::function<void()> job, int rank);
+// a draw waits: the running PostAhead jobs, one of which may be making what it needs, go on at normal priority
+void HurryBuilds();
 // drops the jobs not started and waits for the running ones, before the renderer they reach goes
 void DropBuilds();
 

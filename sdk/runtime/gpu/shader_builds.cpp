@@ -5,10 +5,12 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <deque>
 #include <map>
 #include <thread>
+#include <vector>
 
 #include "core/log.h"
 #include "gpu/shader_store.h"
@@ -30,6 +32,8 @@ struct Pool {
     int threads = 0;
     int running = 0;
     int running_ahead = 0;
+    std::atomic<uint32_t> hurries{0};  // calls of HurryBuilds
+    std::vector<void*> low;  // Windows: the threads on a PostAhead job, below the game's own
 
     bool AheadMayRun() const { return !ahead.empty() && running_ahead < std::max(threads / 2, 1); }
 };
@@ -50,9 +54,14 @@ void LowerThread(bool low) {
 
 void Run() {
     Pool& p = Builds();
+    void* self = nullptr;
+#ifdef _WIN32
+    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &self, 0, FALSE, DUPLICATE_SAME_ACCESS);
+#endif
     for (;;) {
         std::function<void()> job;
         bool ahead;
+        uint32_t hurries;
         {
             std::unique_lock lock(p.lock);
             p.wake.wait(lock, [&] { return !p.jobs.empty() || p.AheadMayRun(); });
@@ -66,12 +75,19 @@ void Run() {
             }
             p.running++;
             p.running_ahead += ahead;
+            if (ahead) p.low.push_back(self);
+            hurries = p.hurries;
         }
-        // below the game's own threads, which a processor with few cores would otherwise share out evenly
-        if (ahead) LowerThread(true);
+        // below the game's own threads, which a processor with few cores would otherwise share out evenly. Never with the
+        // lock held: the drawing thread would wait for a thread that gets no turn
+        if (ahead) {
+            LowerThread(true);
+            if (p.hurries != hurries) LowerThread(false);  // HurryBuilds came in between
+        }
         job();
         if (ahead) LowerThread(false);
         std::lock_guard lock(p.lock);
+        if (ahead) std::erase(p.low, self);
         p.running_ahead -= ahead;
         if (--p.running == 0) p.idle.notify_all();
     }
@@ -111,6 +127,16 @@ void PostAhead(std::function<void()> job, int rank) {
     Post([&](Pool& p) { p.ahead.emplace(rank, std::move(job)); });
 }
 
+void HurryBuilds() {
+#ifdef _WIN32
+    Pool& p = Builds();
+    std::lock_guard lock(p.lock);
+    p.hurries++;
+    for (void* thread : p.low)
+        if (thread) SetThreadPriority(thread, THREAD_PRIORITY_NORMAL);
+#endif
+}
+
 void DropBuilds() {
     Pool& p = Builds();
     std::unique_lock lock(p.lock);
@@ -126,8 +152,11 @@ ComPtr<ID3DBlob> ShaderBuilds::CompileDxbc(const std::string& src, const std::st
                                            const std::string& profile, std::string& errors) {
     ComPtr<ID3DBlob> code;
     ComPtr<ID3DBlob> err;
+    // The driver optimises again. For a vertex shader the HLSL optimiser is most of the wait for a new one, and changes
+    // neither its positions nor its speed; with a pixel shader the driver then takes longer
+    const UINT flags = profile[0] == 'v' ? D3DCOMPILE_SKIP_OPTIMIZATION : D3DCOMPILE_OPTIMIZATION_LEVEL1;
     HRESULT hr = D3DCompile(src.data(), src.size(), nullptr, nullptr, nullptr, entry.c_str(), profile.c_str(),
-                            D3DCOMPILE_OPTIMIZATION_LEVEL1, 0, &code, &err);
+                            flags, 0, &code, &err);
     if (SUCCEEDED(hr)) return code;
     if (err) errors = static_cast<const char*>(err->GetBufferPointer());
     return nullptr;

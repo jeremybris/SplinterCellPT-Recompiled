@@ -452,6 +452,11 @@ at = 0x25F44
 call = "ScptSoundFade"
 on_true = 0x25F9E
 
+# the vertex programs of the map's list are made before it starts, on entry: the other maps' too
+[[hook]]
+at = 0x157DD0
+call = "ScptVertexPrograms"
+
 # a camera of the scene is made, on entry: the field of view
 [[hook]]
 at = 0xD9350

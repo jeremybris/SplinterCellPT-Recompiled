@@ -6,6 +6,7 @@
 #include <iterator>
 #include <map>
 #include <string>
+#include <thread>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -779,6 +780,11 @@ void Draw(double) {
     float scale = std::min(io.DisplaySize.y / 720.0f, io.DisplaySize.x / 960.0f);
     io.FontGlobalScale = std::max(io.FontDefault ? 0.5f : 1.0f, scale);
     FeedPad();
+    // asked before the page needs it, which would stand still for the answer
+    [[maybe_unused]] static const bool asked = [] {
+        std::thread([] { Offered(Renderer::D3D12), Offered(Renderer::Vulkan); }).detach();
+        return true;
+    }();
     if (!IsOpen()) return;
     DrawPanel();
 }

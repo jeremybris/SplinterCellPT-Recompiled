@@ -1757,11 +1757,13 @@ ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, bool wait) {
         return nullptr;
     }
     PerfScope perf_compile{g_perf.compile, true};
+    HurryBuilds();
     return (psos_[h] = CreatePipeline(k)).Get();
 }
 
 // the pipeline is in psos_, waited for with what the frame has left of kLinkWaitMax
 bool D3D12Backend::AwaitLink(uint64_t hash) {
+    HurryBuilds();
     PerfScope perf_compile{g_perf.compile, true};
     auto start = std::chrono::steady_clock::now();
     {

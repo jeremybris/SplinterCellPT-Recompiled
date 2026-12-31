@@ -54,7 +54,7 @@ bool ProgramMovesTexcoords(const State& s);
 struct FixedKey {
     uint32_t light = 0;    // bit 0 lighting, 1 specular, 2 local viewer, 3 normalize, then D3DMCS 2 bits each from bit 8:
                            // diffuse, specular, ambient, emissive (material when the vertex lacks that colour)
-    uint32_t types = 0;    // D3DLIGHTTYPE per light, 2 bits each, 0 off
+    uint32_t types = 0;    // always 0, the types are in DrawConstants::lt; keeps the lines of the shader lists
     uint32_t screen = 0;   // positions as programs on GetProjectionViewportMatrix compute them, so EQUAL passes match
     uint32_t tex[4] = {};  // per stage: coordinate set, texgen at bit 4, D3DTTFF count at bit 8, projected bit 11, set size at bit 12
 };
@@ -118,7 +118,7 @@ struct DrawConstants {
     float tm[4][16];     // texture transforms
     float mat[5][4];     // material diffuse, ambient, specular, emissive, power
     float amb[4];        // D3DRS_AMBIENT
-    float lt[8][7][4];   // per light: diffuse, specular, ambient, position range, direction falloff, attenuation, cos theta/2 phi/2
+    float lt[8][7][4];   // per light: diffuse, specular, ambient, position range, direction falloff, attenuation, cos theta/2 phi/2 and the type
     float rtshift[4];    // per kTexTarget stage: host pixels its reads move along x and y, negative up and left
     // ReversedDepthHlsl: a w buffer's scale (0 for a z buffer), its far w, the polygon offset, an EQUAL pass's nudge
     float zparams[4];

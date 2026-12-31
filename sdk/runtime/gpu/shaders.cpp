@@ -894,8 +894,6 @@ FixedKey MakeFixedKey(const State& s) {
         if (s.rs[kRsColorVertex])
             f.light |= (s.rs[kRsDiffuseMaterialSource] & 3) << 8 | (s.rs[kRsSpecularMaterialSource] & 3) << 10 |
                        (s.rs[kRsAmbientMaterialSource] & 3) << 12 | (s.rs[kRsEmissiveMaterialSource] & 3) << 14;
-        for (int i = 0; i < 8; i++)
-            if ((s.light_enable >> i) & 1) f.types |= (s.lights[size_t(i)][0] & 3) << (i * 2);
     }
     for (int t = 0; t < 4; t++) {
         uint32_t tci = s.tss[size_t(t)][kTssTexCoordIndex], ttf = s.tss[size_t(t)][kTssTextureTransformFlags];
@@ -945,29 +943,30 @@ std::string FixedVertexHlsl(uint16_t regs, bool pretransformed, uint64_t decode,
              ", me = " + src(3, "mat[3]") + ";\n";
         s += "    float3 la = 0, ld = 0, ls = 0;\n";
         s += (f.light & 4) ? "    float3 eye = -normalize(vp);\n" : "    float3 eye = float3(0, 0, 1);\n";
-        for (int n = 0; n < 8; n++) {
-            uint32_t type = (f.types >> (n * 2)) & 3;  // D3DLIGHTTYPE: 1 point, 2 spot, 3 directional
-            if (!type) continue;
-            int b = n * 7;
-            s += "    {\n        float3 l;\n        float att = 1;\n";
-            if (type == 3) {
-                s += F("        l = -normalize(lt[%d].xyz);\n", b + 4);
-            } else {
-                s += F("        float3 d = lt[%d].xyz - vp;\n        float dist = length(d);\n        l = d / max(dist, 1e-6);\n", b + 3);
-                s += F("        att = dist > lt[%d].w ? 0 : 1 / max(lt[%d].x + lt[%d].y * dist + lt[%d].z * dist * dist, 1e-6);\n", b + 3, b + 5,
-                       b + 5, b + 5);
-                if (type == 2) {
-                    s += F("        float rho = dot(-l, normalize(lt[%d].xyz));\n", b + 4);
-                    s += F("        att *= rho > lt[%d].x ? 1 : rho <= lt[%d].y ? 0 : pow(saturate((rho - lt[%d].y) / (lt[%d].x - lt[%d].y)), lt[%d].w);\n",
-                           b + 6, b + 6, b + 6, b + 6, b + 6, b + 4);
-                }
+        // the lights' types are constants: a shader for each sequence of them meant new ones around every other corner
+        s += R"(    [loop] for (int n = 0; n < 56; n += 7) {
+        float type = lt[n + 6].z;  // D3DLIGHTTYPE: 0 off, 1 point, 2 spot, 3 directional
+        if (type == 0) continue;
+        float3 l;
+        float att = 1;
+        if (type == 3) {
+            l = -normalize(lt[n + 4].xyz);
+        } else {
+            float3 d = lt[n + 3].xyz - vp;
+            float dist = length(d);
+            l = d / max(dist, 1e-6);
+            att = dist > lt[n + 3].w ? 0 : 1 / max(lt[n + 5].x + lt[n + 5].y * dist + lt[n + 5].z * dist * dist, 1e-6);
+            if (type == 2) {
+                float rho = dot(-l, normalize(lt[n + 4].xyz));
+                att *= rho > lt[n + 6].x ? 1 : rho <= lt[n + 6].y ? 0 : pow(saturate((rho - lt[n + 6].y) / (lt[n + 6].x - lt[n + 6].y)), lt[n + 4].w);
             }
-            s += F("        la += att * lt[%d].rgb;\n", b + 2);
-            s += "        float nl = dot(vn, l);\n";
-            s += F("        ld += att * lt[%d].rgb * max(nl, 0);\n", b);
-            if (f.light & 2) s += F("        if (nl > 0) ls += att * lt[%d].rgb * pow(max(dot(vn, normalize(l + eye)), 0), mat[4].x);\n", b + 1);
-            s += "    }\n";
         }
+        la += att * lt[n + 2].rgb;
+        float nl = dot(vn, l);
+        ld += att * lt[n].rgb * max(nl, 0);
+)";
+        if (f.light & 2) s += "        if (nl > 0) ls += att * lt[n + 1].rgb * pow(max(dot(vn, normalize(l + eye)), 0), mat[4].x);\n";
+        s += "    }\n";
         s += "    oD0 = float4(me.rgb + ma.rgb * (amb.rgb + la) + md.rgb * ld, md.a);\n";
         s += (f.light & 2) ? "    oD1 = float4(ms.rgb * ls, ms.a);\n" : "    oD1 = float4(0,0,0,0);\n";
     } else {

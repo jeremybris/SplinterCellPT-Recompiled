@@ -713,11 +713,14 @@ void FillLightConstants(const State& s, const FixedKey& fk, DrawConstants& c) {
     std::memcpy(c.mat, s.material.data(), sizeof(float) * 16);
     c.mat[4][0] = s.material[16];
     Color(s.rs[kRsAmbient], c.amb);
+    if (!(fk.light & 1)) return;
     // lights to view space
     const float* vm = s.transforms[kTsView].data();
     for (int i = 0; i < 8; i++) {
-        if (!((fk.types >> (i * 2)) & 3)) continue;
+        const uint32_t type = s.lights[size_t(i)][0] & 3;
+        if (!((s.light_enable >> i) & 1) || !type) continue;
         LightToView(s.lights[size_t(i)], vm, c.lt[i]);
+        c.lt[i][6][2] = float(type);
     }
 }
 

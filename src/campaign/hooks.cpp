@@ -1,5 +1,8 @@
 // Hooks for Offline.xbe, the campaign. A strong definition replaces the recompiled function at that address.
+#include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <iterator>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -348,15 +351,20 @@ namespace checkpoint {
 namespace fs = std::filesystem;
 constexpr char kPrefix[] = "checkpoint-", kSuffix[] = ".sav", kTemp[] = "z:\\TempSave.sav";
 constexpr uintmax_t kSize = 2500000;  // every save has this size
-constexpr char kFromMenu[] = "SCPT_FROM_MENU";  // the menu tells the program it starts for a map
+// the menu tells the program it starts for a map what the player chose: "1" the profile, "list" a save or a level
+constexpr char kFromMenu[] = "SCPT_FROM_MENU";
+constexpr uint32_t kStartFrames = 300;  // a map's start is saved, or asked about, within so many frames
 
 bool g_travelled = false;  // this map follows another one, the player did not pick it
 bool g_started = false;    // the save of the map's start is behind, or there is none
 bool g_asked = false;      // the game's question is or was on the screen, and nothing has been saved since
 bool g_temp = false;       // z:\TempSave.sav is the player's newest checkpoint
 int g_failed = 0;          // ticks left in which MISSION FAILED counts as just shown; the player's tick goes on behind it
+bool g_opening = false;    // the game asked at the map's start
 uint32_t g_player = 0;     // the player's controller at its last tick
 uint32_t g_close = 0;      // the menus' controller, to close its pages once the checkpoint is loaded
+
+uint32_t Frame() { return kernel::G<uint32_t>(0x42BD50); }  // of the map so far
 
 std::string Text(uint32_t string) {
     std::string s;
@@ -417,12 +425,13 @@ void Keep(const fs::path& from, const fs::path& folder, const std::string& map) 
     LOGI("campaign: checkpoint in %s kept", map.c_str());
 }
 
-// The menu starts a profile in the opening scene. With a checkpoint kept, that line becomes the one the game itself makes
-// to load a save, and the save is also where a death goes back to.
+// The menu starts a profile in the opening scene or, once that is played, in the first mission. With a checkpoint kept,
+// that line becomes the one the game itself makes to load a save, and the save is also where a death goes back to.
 std::string Resume(const std::string& line) {
-    constexpr char kOpening[] = "MAPNAME=0_0_1_HandCuff ", kPlayer[] = "PLAYERNAME=";
+    constexpr char kMap[] = "MAPNAME=", kPlayer[] = "PLAYERNAME=";
     const size_t at = line.find(kPlayer);
-    if (!port::resume_checkpoint || line.compare(0, sizeof kOpening - 1, kOpening) || at == std::string::npos) return "";
+    if (!port::resume_checkpoint || line.compare(0, sizeof kMap - 1, kMap) || line.find("SAVEGAME=") != std::string::npos ||
+        at == std::string::npos) return "";
     const size_t name = at + sizeof kPlayer - 1, end = line.find(" TRAVELDATA=", name);
     const std::string player = line.substr(name, end == std::string::npos ? end : end - name);
     std::error_code ec;
@@ -439,10 +448,44 @@ std::string Resume(const std::string& line) {
     }
     return "";
 }
+
+// The pages of the main menu. A profile with saves or finished missions gets the Load Game page and no map. With a
+// checkpoint kept the start goes on from there by itself. What is picked on that page otherwise is what the player wants;
+// it stays reachable from the pause menu, or here without persistent checkpoints.
+void MenuPage(X86Context& ctx, uint32_t page, uint32_t kind) {
+    constexpr uint32_t kController = 0x2C, kPlayer = 0x140, kProfile = 0x94C, kFolder = 0x4AC, kCompleted = 0x3D8;
+    // the maps in the order of the story: the profile holds the place of the last one finished, from 1
+    static constexpr const char* kStory[] = {"0_0_1", "1_1_1", "1_1_2", "2_1_1", "2_1_2", "2_2_1", "3_1_1", "3_1_2", "3_1_3",
+                                             "4_1_1", "4_1_2", "4_1_3", "4_2_1", "4_2_2", "4_3_1", "4_3_2", "5_1_1", "5_1_2"};
+    static uint32_t drawn = 0;  // the frame Load Game was last drawn in
+    static bool leaving = false;
+    if (leaving) return;
+    if (Named(kind, "MenuProfiles") && Frame() > drawn + 2) SetEnv(kFromMenu, "1");
+    if (!Named(kind, "MenuLoadGame")) return;
+    const bool opened = !drawn || Frame() > drawn + 2;
+    drawn = Frame();
+    if (!opened) return;
+    SetEnv(kFromMenu, "list");
+    if (!port::resume_checkpoint) return;
+    const uint32_t controller = Field(page, kController), player = controller ? Field(controller, kPlayer) : 0;
+    const uint32_t profile = player ? Field(player, kProfile) : 0;
+    const std::string folder = profile ? Text(profile + kFolder) : "";
+    const std::string at = folder.empty() ? "" : kernel::ResolvePath(folder, 0), map = at.empty() ? "" : MapOf(Find(at));
+    LOGI("campaign: Load Game for '%s', checkpoint in '%s'", folder.c_str(), map.c_str());
+    if (map.empty()) return;
+    // a checkpoint of the map just finished leads nowhere: the page has the next one, or all once the story is over
+    const uint32_t done = Field(profile, kCompleted);
+    if (done && done <= std::size(kStory) && !map.compare(0, 5, kStory[done - 1])) return;
+    leaving = true;
+    SetEnv(kFromMenu, "1");
+    Command(ctx, player, ("TRAVEL MAPNAME=" + map).c_str());
+}
+
 // A page of the menus is drawn. After MISSION FAILED the game shows the three saves to pick from. A newest checkpoint that
 // is in none of them is loaded in their place, as the game itself does in the first map's training.
 void Page(X86Context& ctx, uint32_t page, uint32_t kind) {
-    if (Named(kind, "MenuSaveGameMessageBox")) g_asked = true;
+    if (g_menu_map) return MenuPage(ctx, page, kind);
+    if (Named(kind, "MenuSaveGameMessageBox") && !std::exchange(g_asked, true)) g_opening = !g_started && Frame() < kStartFrames;
     if (Named(kind, "DemoMenuMissionFailure")) g_failed = 30;
     if (!g_failed || !g_temp || !g_player || !Named(kind, "MenuLoadGame")) return;
     g_failed = 0;
@@ -485,17 +528,20 @@ void ScptSaved(X86Context& ctx, uint8_t*) {
     const uint32_t player = field(field(field(field(ctx.ebp, 0x48), 0x30), 0), 0x34);
     const uint32_t profile = player ? field(player, kProfile) : 0;
     const std::string folder = profile ? Text(profile + kFolder) : "", map = player ? Text(field(player, kLevel) + kLevelMap) : "";
-    // The first save of a map is its start. That is new ground after another map, but not when the player picked the
-    // map from the list of levels: a checkpoint further on stays until they reach one there.
-    constexpr uint32_t kFrame = 0x42BD50, kStartFrames = 300;  // the map's frames so far; its start is saved at about 30
-    const bool start = !std::exchange(g_started, true) && kernel::G<uint32_t>(kFrame) < kStartFrames;
+    // The first save of a map is its start. That is new ground after another part of its mission or a finished one, but
+    // not when the player picked the map from the list of levels: a checkpoint further on, by the numbers the maps' names
+    // begin with, stays until they reach one there.
+    const bool opening = std::exchange(g_opening, false);  // asked, however long the answer took
+    const bool start = (!std::exchange(g_started, true) && Frame() < kStartFrames) || opening;
     g_asked = false;
     if (ctx.eax) g_temp = file == kTemp;
     LOGI("campaign: saved %s, result %u, map '%s', profile '%s', start %d, travelled %d, frame %u", file.c_str(), ctx.eax, map.c_str(),
-         folder.c_str(), int(start), int(g_travelled), kernel::G<uint32_t>(kFrame));
+         folder.c_str(), int(start), int(g_travelled), Frame());
     if (!ctx.eax || folder.empty() || map.empty() || !map.compare(0, 4, "0_0_")) return;
     const std::string from = kernel::ResolvePath(file, 0), to = kernel::ResolvePath(folder, 0);
-    if (from.empty() || to.empty() || (start && !g_travelled && !Find(to).empty())) return;
+    if (from.empty() || to.empty()) return;
+    const std::string kept = MapOf(Find(to));
+    if (start && !g_travelled && !kept.empty() && map.compare(0, 5, kept, 0, 5) <= 0) return;
     Keep(from, to, map);
 }
 
@@ -521,7 +567,9 @@ void ScptCommandLine(X86Context& ctx, uint8_t*) {
             if (!c) break;
             map += char(c);
         }
-        g_menu_map = map.find("MAPNAME=") == std::string::npos || map.find("0_0_0_MENU") != std::string::npos;
+        std::string upper = map;  // back from a level the map is 0_0_0_menu
+        for (char& c : upper) c = char(std::toupper(uint8_t(c)));
+        g_menu_map = upper.find("MAPNAME=") == std::string::npos || upper.find("0_0_0_MENU") != std::string::npos;
         LOGI("campaign: command line '%s'", map.c_str());
     };
     auto change = [&](const std::string& line) {
@@ -530,10 +578,10 @@ void ScptCommandLine(X86Context& ctx, uint8_t*) {
         note();
     };
     note();
-    // only from the menu: the opening scene picked from the list of levels is meant
+    // only when the profile was chosen: a save or a level picked from the lists is meant
     const char* from_menu = std::getenv(checkpoint::kFromMenu);
     const char* level = std::getenv("SCPT_LEVEL");
-    if (!g_menu_map && from_menu && *from_menu && (!level || !*level))
+    if (!g_menu_map && from_menu && !std::strcmp(from_menu, "1") && (!level || !*level))
         if (const std::string line = checkpoint::Resume(map); !line.empty()) change(line);
     checkpoint::SetEnv(checkpoint::kFromMenu, g_menu_map ? "1" : "");
     checkpoint::g_travelled = map.find("TRAVELDATA=TRUE") != std::string::npos;
@@ -588,16 +636,35 @@ void ScptMenuPromptDone(X86Context&, uint8_t*) {
 
 // The pause menu opening and closing: the game has told its sounds to fade out or in, then only updates them for 0.2 s,
 // which stood the picture still. Every frame updates them too, so the fade goes on without that: true ends the wait once
-// the sound engine has had a turn, which it gets every fifth update. A map's start keeps the wait, under its loading screen
+// the sound engine has had a turn, which it gets every fifth update. The same wait is part of every save
 bool ScptSoundFade(X86Context& ctx, uint8_t*) {
-    constexpr uint32_t kBegan = 0x10, kReturn = 0x18, kMapStart = 0x9CBE0;
+    constexpr uint32_t kBegan = 0x10;
     constexpr int kTurns = 5;
     static uint64_t began = 0;
     static int turns = 0;
-    if (kernel::G<uint32_t>(ctx.esp + kReturn) == kMapStart) return false;
     if (uint64_t t = kernel::G<uint64_t>(ctx.esp + kBegan); t != began) {
         began = t;
         turns = 0;
     }
     return turns++ >= kTurns;
+}
+
+// ---- Vertex programs -----------------------------------------------------------------------------------------------
+// The game writes its vertex programs itself, from a few numbers for each. For every map the disc has a list of those
+// its makers saw there (System\Shaderlog), made here before the map starts; any other is made when it is first drawn,
+// which holds the picture up. So each map gets the numbers of all lists.
+void ScptVertexPrograms(X86Context&, uint8_t*) {
+    constexpr uint32_t kRows = 0x502A00, kCount = 0x504444, kRoom = 200, kRow = 32;
+    static constexpr int32_t kAll[][kRow / 4] = {
+        #include "vertex_programs.inc"
+    };
+    uint32_t& count = kernel::G<uint32_t>(kCount);
+    if (g_menu_map) return;
+    const uint32_t before = count;
+    for (const auto& row : kAll) {
+        bool there = false;
+        for (uint32_t i = 0; i < count && !there; i++) there = !std::memcmp(&kernel::G<uint8_t>(kRows + i * kRow), row, kRow);
+        if (!there && count < kRoom) std::memcpy(&kernel::G<uint8_t>(kRows + count++ * kRow), row, kRow);
+    }
+    LOGI("campaign: %u vertex programs to make, %u of them from other maps' lists", count, count - before);
 }
